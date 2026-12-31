@@ -67,7 +67,7 @@ const Lector=(()=>{
   }
   // 1) En la franja busca letras sueltas y con ellas la línea del nombre, aunque esté torcida.
   const L1=document.createElement('canvas'),L2=document.createElement('canvas');
-  function renglones(src,x,y,w,h,inv,sua,tope=2){
+  function renglones(src,x,y,w,h,inv,sua,tope=2,ja){
     const W=760,H=Math.max(60,Math.round(W*h/w));L1.width=W;L1.height=H;
     const c=L1.getContext('2d',{willReadFrequently:true});c.imageSmoothingQuality='high';c.drawImage(src,x,y,w,h,0,0,W,H);
     const d=c.getImageData(0,0,W,H).data,N=W*H,g=new Uint8Array(N),I=new Float64Array((W+1)*(H+1));
@@ -92,6 +92,10 @@ const Lector=(()=>{
       let G=l.ga.sort((a,b)=>a.x0-b.x0);const cap=G.map(q=>q.ch).sort((a,b)=>a-b)[Math.floor(G.length*.8)];
       // corta donde hay un hueco grande (ahí empieza el costo de maná)
       let mejor=[],act=[];for(const q of G){if(act.length&&q.x0-act[act.length-1].x1>cap*2.6){if(act.length>mejor.length)mejor=act;act=[]}act.push(q)}if(act.length>mejor.length)mejor=act;
+      if(ja){ // el nombre es el primer grupo desde la izquierda; se sacan el borde del marco y el costo de maná
+        const gs=[];let a=[];for(const q of G){if(q.ch>cap*1.35||q.x0<W*.012)continue;if(a.length&&q.x0-a[a.length-1].x1>cap*1.7){gs.push(a);a=[]}a.push(q)}if(a.length)gs.push(a);
+        const an=z=>Math.max(...z.map(q=>q.x1))-z[0].x0;mejor=gs.find(z=>an(z)>cap*1.7&&z[0].x0<W*.45)||[];if(!mejor.length)continue;
+        sal.push({yb,cap,m:l.m,e:w/W,x0:mejor[0].x0-cap*.3,x1:Math.max(...mejor.map(q=>q.x1))+cap*.35,by:l.s.y1,bx:l.s.cx});continue}
       if(mejor.length<(sua?1:3))continue;
       sal.push({yb,cap,m:l.m,e:w/W,x0:mejor[0].x0-cap*.9,x1:Math.max(...mejor.map(q=>q.x1))+cap*.9,by:l.s.y1,bx:l.s.cx})}
     return sal;
@@ -107,7 +111,7 @@ const Lector=(()=>{
     const T=L2.width*51;let a=0,b=255,s=0;for(;a<255&&(s+=hi[a])<T*.04;a++);s=0;for(;b>0&&(s+=hi[b])<T*.25;b--);if(inv){s=0;b=255;for(;b>0&&(s+=hi[b])<T*.04;b--);s=0;a=0;for(;a<255&&(s+=hi[a])<T*.25;a++);}
     const k=255/Math.max(24,b-a);
     for(let i=0;i<d.length;i+=4){let v=Math.max(0,Math.min(255,(d[i]-a)*k));if(inv)v=255-v;d[i]=d[i+1]=d[i+2]=v}
-    if(ja)for(let i=0;i<L2.width*15*4;i++)if(i%4<3)d[i]=255; // tapa la lectura chica que va sobre los kanjis
+    if(ja)for(let i=0;i<d.length;i++){const f=(i/4/L2.width)|0;if((f<16||f>75)&&i%4<3)d[i]=255} // tapa la lectura chica que va sobre los kanjis
     c.putImageData(im,0,0);return L2;
   }
   // --- Japonés: otro modelo y otra comparación, porque no hay espacios ni letras latinas ---
@@ -123,8 +127,18 @@ const Lector=(()=>{
     const l=normJa(t);if(l.length<2)return null;const c=new Map();
     for(const x of new Set(l)){const a=JG.get(x);if(!a)continue;const w=1/Math.log2(3+a.length);for(const k of a)c.set(k,(c.get(k)||0)+w)}
     const o=[...c].map(([k,v])=>[k,v/Math.sqrt(JN[k][0].length+2)]).sort((a,b)=>b[1]-a[1]).slice(0,120).map(([k])=>{const [m,id]=JN[k];return{id,m,s:1-dentro(m,l)/m.length-Math.max(0,l.length-m.length)*.05+Math.min(m.length,12)*.003}}).sort((a,b)=>b.s-a.s);
-    if(!o.length)return null;const z=o.find(x=>x.id!==o[0].id);
+    if(!o.length)return null;const z=o.find(x=>x.id!==o[0].id&&!o[0].m.includes(x.m));
     return{id:o[0].id,nombre:o[0].m,s:Math.min(1,o[0].s),margen:o[0].s-(z?z.s:0),leido:t.trim(),ja:true}}
+  // Cartas nuevas que no están en la lista: pregunta a Scryfall por los pedazos leídos y compara los nombres impresos
+  async function enLineaJa(t,quien){
+    const l=normJa(t).replace(/[0-9A-Za-z]/g,'');if(l.length<3||l.length>24)return null;
+    const crudo=t.normalize('NFKC').replace(/[^\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u9fff々]/g,''),b=[];for(let i=0;i+1<crudo.length&&b.length<9;i++){const g=crudo.substr(i,2);if(!/^[のにをはがとる]|[ぁ-ん]{2}/.test(g))b.push(g)}
+    if(!b.length)return null;
+    const r=await fetch('https://api.scryfall.com/cards/search?unique=cards&q='+encodeURIComponent('lang:ja ('+[...new Set(b)].map(g=>'name:'+g).join(' or ')+')'),{headers:{Accept:'application/json'}});if(!r.ok)return null;
+    const o=[];for(const c of (await r.json()).data||[])for(const f of c.card_faces||[c]){const p=(f.printed_name||c.printed_name||'').replace(/[（(].*?[)）]/g,''),m=normJa(p);if(!m)continue;const id=quien(c.name.split(' // ')[0]);if(id==null)continue;o.push({id,p,m,s:1-dentro(m,l)/m.length-Math.max(0,l.length-m.length)*.05+Math.min(m.length,12)*.003})}
+    o.sort((a,b)=>b.s-a.s);if(!o.length)return null;const z=o.find(x=>x.id!==o[0].id&&!o[0].m.includes(x.m));
+    return{id:o[0].id,nombre:o[0].m,impreso:o[0].p,s:Math.min(1,o[0].s),margen:o[0].s-(z?z.s:0),leido:t,ja:true}}
+  const sumaJa=(n,id)=>{const m=normJa(n);if(!m||JN.some(x=>x[0]===m&&x[1]===id))return;const k=JN.length;JN.push([m,id,n]);for(const c of new Set(m)){let a=JG.get(c);if(!a)JG.set(c,a=[]);a.push(k)}};
   function prepararJa(){
     if(jaC)return jaC;
     return jaC=(async()=>{await preparar();
@@ -133,7 +147,7 @@ const Lector=(()=>{
       await w.setParameters({tessedit_pageseg_mode:'7',user_defined_dpi:'200'});return jaT=w})().catch(e=>{jaC=null;throw e})}
   async function leer(src,x,y,w,h,inv,sua,ja){
     const t=ja?await prepararJa():await preparar();let mejor=null;const L=[];
-    for(const r of renglones(src,x,y,w,h,inv,sua)){
+    for(const r of renglones(src,x,y,w,h,inv,sua,ja?3:2,ja)){
       const q=await t.recognize(franja(src,x,y,r,inv,ja),{},{text:true,blocks:false});const l=q.data.text.replace(/\n/g,' ').trim();if(l.length<(ja?2:3))continue;L.push(l);
       const p=ja?parecidoJa(l):parecido(l);if(p&&(!mejor||p.s>mejor.s)){mejor=p;p.sitio={x:x+r.x0*r.e,y:y+(r.by+(r.x0-r.bx)*r.m)*r.e,m:r.m,cap:r.cap*r.e}}if(mejor&&seguro(mejor))break;
     }
@@ -178,5 +192,5 @@ const Lector=(()=>{
   const seguro=p=>p.ja?p.nombre.length>=4&&p.s>=.92&&p.margen>.05:p.s>=.9&&p.nombre.length>=5&&p.margen>.02;
   const probable=p=>p.ja?(p.nombre.length<4?p.s>=.95:p.s>=(p.nombre.length<6?.72:.62))&&p.margen>.08:p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
   const exacto=t=>{const n=norm(t);if(!n)return null;for(const [m,id] of N)if(m===n)return id;return null};
-  return {agregarJa,parecidoJa,prepararJa,norm,exacto,agregar,limpiar,buscar,parecido,preparar,leer,edicion,calza,foto,seguro,probable,get n(){return N.length}};
+  return {sumaJa,enLineaJa,get listoJa(){return !!jaT},agregarJa,parecidoJa,prepararJa,norm,exacto,agregar,limpiar,buscar,parecido,preparar,leer,edicion,calza,foto,seguro,probable,get n(){return N.length}};
 })();
