@@ -131,18 +131,20 @@ const Lector=(()=>{
     return{id:o[0].id,nombre:o[0].m,s:Math.min(1,o[0].s),margen:o[0].s-(z?z.s:0),leido:t.trim(),ja:true}}
   // Cartas nuevas que no están en la lista: pregunta a Scryfall por los pedazos leídos y compara los nombres impresos
   async function enLineaJa(t,quien){
-    const l=normJa(t).replace(/[0-9A-Za-z]/g,'');if(l.length<3||l.length>24)return null;
-    const crudo=t.normalize('NFKC').replace(/[^\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u9fff々]/g,''),b=[];for(let i=0;i+1<crudo.length&&b.length<9;i++){const g=crudo.substr(i,2);if(!/^[のにをはがとる]|[ぁ-ん]{2}/.test(g))b.push(g)}
-    if(!b.length)return null;
-    const r=await fetch('https://api.scryfall.com/cards/search?unique=cards&q='+encodeURIComponent('lang:ja ('+[...new Set(b)].map(g=>'name:'+g).join(' or ')+')'),{headers:{Accept:'application/json'}});if(!r.ok)return null;
+    const l=normJa(t).replace(/[0-9A-Za-z]/g,'');if(l.length<3||l.length>32)return null;
+    if(/^(.)\1+$/.test(l.replace(/ー/g,'')||'aa'))return null;
+    const crudo=t.normalize('NFKC').replace(/[^\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u9fff々]/g,''),b=[];
+    for(let i=0;i<crudo.length;i++){const k=/[\u3400-\u9fff]/.test(crudo[i])&&/[\u3400-\u9fff]/.test(crudo[i+1]||''),g=crudo.substr(i,k?2:/^[ァ-ヺー]{4}/.test(crudo.substr(i,4))?4:3);if(g.length>=(k?2:3)&&!/^ー+$/.test(g))b.push(g)}
+    if(!b.length)return null;b.sort((x,y)=>y.length-x.length);
+    const r=await fetch('https://api.scryfall.com/cards/search?unique=cards&order=released&q='+encodeURIComponent('lang:ja ('+[...new Set(b)].slice(0,14).map(g=>'name:'+g).join(' or ')+')'),{headers:{Accept:'application/json'}});if(!r.ok)return null;
     const o=[];for(const c of (await r.json()).data||[])for(const f of c.card_faces||[c]){const p=(f.printed_name||c.printed_name||'').replace(/[（(].*?[)）]/g,''),m=normJa(p);if(!m)continue;const id=quien(c.name.split(' // ')[0]);if(id==null)continue;o.push({id,p,m,s:1-dentro(m,l)/m.length-Math.max(0,l.length-m.length)*.05+Math.min(m.length,12)*.003})}
     o.sort((a,b)=>b.s-a.s);if(!o.length)return null;const z=o.find(x=>x.id!==o[0].id&&!o[0].m.includes(x.m));
-    return{id:o[0].id,nombre:o[0].m,impreso:o[0].p,s:Math.min(1,o[0].s),margen:o[0].s-(z?z.s:0),leido:t,ja:true}}
+    return{id:o[0].id,nombre:o[0].m,impreso:o[0].p,web:true,s:Math.min(1,o[0].s),margen:o[0].s-(z?z.s:0),leido:t,ja:true}}
   const sumaJa=(n,id)=>{const m=normJa(n);if(!m||JN.some(x=>x[0]===m&&x[1]===id))return;const k=JN.length;JN.push([m,id,n]);for(const c of new Set(m)){let a=JG.get(c);if(!a)JG.set(c,a=[]);a.push(k)}};
   // Junta varias lecturas de la misma carta: cada una acierta letras distintas. Cuenta solo las que caen en su lugar y si el largo calza.
   let AC=new Map(),lect=0,ACt=0,UL=[];
   // Un texto que sale parecido dos veces está bien leído: vale la pena buscarlo en línea
-  function estable(t){const l=normJa(t).replace(/[0-9A-Za-z]/g,'');if(l.length<3||l.length>22)return null;const v=UL.some(u=>Math.abs(u.length-l.length)<=2&&1-dentro(l,u)/l.length>=.65);UL.push(l);if(UL.length>10)UL.shift();return v?t:null}
+  function estable(t){const l=normJa(t).replace(/[0-9A-Za-z]/g,'');if(l.length<3||l.length>32)return null;const v=UL.some(u=>Math.abs(u.length-l.length)<=2&&1-dentro(l,u)/l.length>=.65);UL.push(l);if(UL.length>10)UL.shift();return v?t:null}
   const olvidaJa=()=>{AC=new Map();lect=0;UL=[]};
   const peL=c=>1/Math.log2(4+((JG.get(c)||[]).length));
   const m0=m=>/^[\u3041-\u30fc]+$/.test(m)?m.length*.7:m.length*.5; // una sola lectura tiene que haber visto al menos la mitad
@@ -207,8 +209,8 @@ const Lector=(()=>{
     }
     return mejor;
   }
-  const seguro=p=>p.junta?p.firme:p.ja?p.nombre.length>=4&&p.s>=.92&&p.margen>.05:p.s>=.9&&p.nombre.length>=5&&p.margen>.02;
-  const probable=p=>p.junta?p.firme:p.ja?p.nombre.length>1&&(p.nombre.length<4?p.s>=.95:p.s>=(p.nombre.length<6?.72:.62))&&p.margen>.08:p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
+  const seguro=p=>p.web?probable(p):p.junta?p.firme:p.ja?p.nombre.length>=4&&p.s>=.92&&p.margen>.05:p.s>=.9&&p.nombre.length>=5&&p.margen>.02;
+  const probable=p=>p.web?p.nombre.replace(/ー/g,'').length>=3&&p.s>=(p.nombre.length<6?.78:.7)&&p.margen>.1:p.junta?p.firme:p.ja?p.nombre.length>1&&(p.nombre.length<4?p.s>=.95:p.s>=(p.nombre.length<6?.72:.62))&&p.margen>.08:p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
   const exacto=t=>{const n=norm(t);if(!n)return null;for(const [m,id] of N)if(m===n)return id;return null};
   return {olvidaJa,sumaJa,enLineaJa,get listoJa(){return !!jaT},agregarJa,parecidoJa,prepararJa,norm,exacto,agregar,limpiar,buscar,parecido,preparar,leer,edicion,calza,foto,seguro,probable,get n(){return N.length}};
 })();
