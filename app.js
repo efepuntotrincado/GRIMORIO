@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),VERSION='1.1';
+const $=id=>document.getElementById(id),VERSION='1.2';
 let C=[],EN=null,MZ={},porNombre=new Map(),enMazo=new Map(),actual=null,desde='camara',ultimas=[];
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('grimorio.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('grimorio.'+k,JSON.stringify(v))}catch{}}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -195,7 +195,19 @@ $('foto').onchange=async e=>{
   }catch(x){alerta()}
 };
 function alerta(){di('No pude leer el nombre en esa foto. Prueba con una más cerca y derecha.');setTimeout(seguir,2600)}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){activo=false;apagar()}else seguir()});
+// iOS vuelve a pedir permiso cada vez que se abre la cámara de nuevo. Por eso ahí no se suelta al salir: el sistema
+// la pausa solo y al volver se retoma. En otros teléfonos sí se apaga, para no dejarla ocupada.
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden){activo=false;if(!IOS)apagar();return}
+  const t=flujo&&flujo.getVideoTracks()[0];
+  if(t&&t.readyState==='live'){
+    v.play().catch(()=>{});
+    for(let i=0;i<20&&t.muted;i++)await new Promise(f=>setTimeout(f,100));
+    if(t.muted||t.readyState!=='live')apagar();
+  }else apagar();
+  seguir();
+});
 
 // ---------- partida ----------
 (async()=>{
