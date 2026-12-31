@@ -140,17 +140,20 @@ const Lector=(()=>{
     return{id:o[0].id,nombre:o[0].m,impreso:o[0].p,s:Math.min(1,o[0].s),margen:o[0].s-(z?z.s:0),leido:t,ja:true}}
   const sumaJa=(n,id)=>{const m=normJa(n);if(!m||JN.some(x=>x[0]===m&&x[1]===id))return;const k=JN.length;JN.push([m,id,n]);for(const c of new Set(m)){let a=JG.get(c);if(!a)JG.set(c,a=[]);a.push(k)}};
   // Junta varias lecturas de la misma carta: cada una acierta letras distintas. Cuenta solo las que caen en su lugar y si el largo calza.
-  let AC=new Map(),lect=0,ACt=0;
-  const olvidaJa=()=>{AC=new Map();lect=0};
+  let AC=new Map(),lect=0,ACt=0,UL=[];
+  // Un texto que sale parecido dos veces está bien leído: vale la pena buscarlo en línea
+  function estable(t){const l=normJa(t).replace(/[0-9A-Za-z]/g,'');if(l.length<3||l.length>22)return null;const v=UL.some(u=>Math.abs(u.length-l.length)<=2&&1-dentro(l,u)/l.length>=.65);UL.push(l);if(UL.length>10)UL.shift();return v?t:null}
+  const olvidaJa=()=>{AC=new Map();lect=0;UL=[]};
   const peL=c=>1/Math.log2(4+((JG.get(c)||[]).length));
+  const m0=m=>/^[\u3041-\u30fc]+$/.test(m)?m.length*.7:m.length*.5; // una sola lectura tiene que haber visto al menos la mitad
   function juntaJa(t,largo){
     const l=normJa(t);if(!l)return null;if(Date.now()-ACt>9000)olvidaJa();ACt=Date.now();lect++;
     const vis=new Set();for(const c of new Set(l))for(const k of JG.get(c)||[]){if(vis.has(k))continue;vis.add(k);const m=JN[k][0];if(Math.abs(m.length-largo)>Math.max(1,largo*.22))continue;
       let mejor=null,mv=0;for(let o=-1;o<=3;o++){let b=[],v=0;for(let i=0;i<m.length;i++)if(l[i+o]===m[i]||l[i+o+1]===m[i]&&l[i+o]!==m[i+1]){b.push(i);v+=peL(m[i])}if(v>mv){mv=v;mejor=b}}
-      if(!mejor)continue;let a=AC.get(k);if(!a)AC.set(k,a=new Uint8Array(m.length));for(const i of mejor)if(a[i]<250)a[i]++}
-    const o=[];for(const [k,a] of AC){const [m,id]=JN[k];let v=0,T=0,n=0;for(let i=0;i<m.length;i++){const w=peL(m[i]);T+=w;if(a[i]){n++;v+=w*Math.min(1,.8+a[i]*.1)}}o.push({id,m,n,s:v/T-Math.abs(m.length-largo)*.02})}
+      if(!mejor)continue;let a=AC.get(k);if(!a)AC.set(k,a=Object.assign(new Uint8Array(m.length),{top:0}));if(mejor.length>a.top)a.top=mejor.length;for(const i of mejor)if(a[i]<250)a[i]++}
+    const o=[];for(const [k,a] of AC){const [m,id]=JN[k];let v=0,T=0,n=0;for(let i=0;i<m.length;i++){const w=peL(m[i]);T+=w;if(a[i]){n++;v+=w*Math.min(1,.8+a[i]*.1)}}o.push({id,m,n,top:a.top,s:v/T-Math.abs(m.length-largo)*.02})}
     o.sort((a,b)=>b.s-a.s);if(!o.length)return null;const z=o.find(x=>x.id!==o[0].id),q=o[0];
-    return{id:q.id,nombre:q.m,s:Math.min(1,q.s),margen:q.s-(z?z.s:0),n:q.n,leido:t,ja:true,junta:true,firme:q.n>=3&&(q.s>=.6&&q.s-(z?z.s:0)>=.18||q.s>=.8&&q.s-(z?z.s:0)>=.1)}}
+    return{id:q.id,nombre:q.m,s:Math.min(1,q.s),margen:q.s-(z?z.s:0),n:q.n,leido:t,ja:true,junta:true,firme:q.n>=3&&q.top>=Math.max(2,Math.ceil(m0(q.m)))&&(q.s>=.6&&q.s-(z?z.s:0)>=.18||q.s>=.8&&q.s-(z?z.s:0)>=.1)}}
   function prepararJa(){
     if(jaC)return jaC;
     return jaC=(async()=>{await preparar();
@@ -161,12 +164,12 @@ const Lector=(()=>{
   function chica(c){L3.width=Math.round(c.width*.55)+20;L3.height=Math.round(c.height*.55)+16;const x=L3.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,L3.width,L3.height);x.imageSmoothingQuality='high';x.drawImage(c,10,8,c.width*.55,c.height*.55);return L3}
   async function leer(src,x,y,w,h,inv,sua,ja){
     const ch=ja&&vez++%2;
-    const t=ja?await prepararJa():await preparar();let mejor=null;const L=[];
+    const t=ja?await prepararJa():await preparar();let mejor=null,fijo=null;const L=[];
     for(const r of renglones(src,x,y,w,h,inv,sua,ja?3:2,ja)){
       const q=await t.recognize(ch?chica(franja(src,x,y,r,inv,ja)):franja(src,x,y,r,inv,ja),{},{text:true,blocks:false});const l=q.data.text.replace(/\n/g,' ').trim();if(l.length<(ja?2:3))continue;L.push(l);
-      let p=ja?parecidoJa(l):parecido(l);if(ja&&!(p&&probable(p))){const j=juntaJa(l,(r.x1-r.x0-r.cap*.65)/(r.cap*1.1));if(j&&j.firme)p=j;else if(p)p.j=j}if(p&&(!mejor||p.junta||p.s>mejor.s)){mejor=p;p.sitio={x:x+r.x0*r.e,y:y+(r.by+(r.x0-r.bx)*r.m)*r.e,m:r.m,cap:r.cap*r.e}}if(mejor&&seguro(mejor))break;
+      let p=ja?parecidoJa(l):parecido(l);if(ja&&!(p&&probable(p))){const j=juntaJa(l,(r.x1-r.x0-r.cap*.65)/(r.cap*1.1));if(j&&j.firme)p=j;else if(p)p.j=j;fijo=fijo||estable(l)}if(p&&(!mejor||p.junta||p.s>mejor.s)){mejor=p;p.sitio={x:x+r.x0*r.e,y:y+(r.by+(r.x0-r.bx)*r.m)*r.e,m:r.m,cap:r.cap*r.e}}if(mejor&&seguro(mejor))break;
     }
-    return {mejor,texto:L.join(' | ')};
+    return {mejor,texto:L.join(' | '),fijo};
   }
   // Edición: lee el código y el número de abajo a la izquierda y los compara con las ediciones que existen de esa carta.
   const dig=s=>s.replace(/[OoQD]/g,'0').replace(/[Il|!]/g,'1').replace(/[Ss]/g,'5').replace(/[Bb]/g,'8').replace(/[Zz]/g,'2');
@@ -205,7 +208,7 @@ const Lector=(()=>{
     return mejor;
   }
   const seguro=p=>p.junta?p.firme:p.ja?p.nombre.length>=4&&p.s>=.92&&p.margen>.05:p.s>=.9&&p.nombre.length>=5&&p.margen>.02;
-  const probable=p=>p.junta?p.firme:p.ja?(p.nombre.length<4?p.s>=.95:p.s>=(p.nombre.length<6?.72:.62))&&p.margen>.08:p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
+  const probable=p=>p.junta?p.firme:p.ja?p.nombre.length>1&&(p.nombre.length<4?p.s>=.95:p.s>=(p.nombre.length<6?.72:.62))&&p.margen>.08:p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
   const exacto=t=>{const n=norm(t);if(!n)return null;for(const [m,id] of N)if(m===n)return id;return null};
   return {olvidaJa,sumaJa,enLineaJa,get listoJa(){return !!jaT},agregarJa,parecidoJa,prepararJa,norm,exacto,agregar,limpiar,buscar,parecido,preparar,leer,edicion,calza,foto,seguro,probable,get n(){return N.length}};
 })();
