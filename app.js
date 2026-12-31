@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),VERSION='1.2';
+const $=id=>document.getElementById(id),VERSION='1.3';
 let C=[],EN=null,MZ={},porNombre=new Map(),enMazo=new Map(),actual=null,desde='camara',ultimas=[];
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('grimorio.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('grimorio.'+k,JSON.stringify(v))}catch{}}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -105,7 +105,7 @@ let turno=0;
 async function abrir(i,origen){
   actual=i;desde=origen;const t=++turno;pintar(i);$('ficha').hidden=$('barra').hidden=false;$('ficha').scrollTop=0;document.activeElement&&document.activeElement.blur();
   $('otra').textContent=origen==='camara'?'Escanear otra':'Volver';$('noes').hidden=origen!=='camara'||ultimas.length<2;
-  const r=LS.get('rec',[]).filter(x=>x!==C[i][3][0][0]);r.unshift(C[i][3][0][0]);LS.set('rec',r.slice(0,15));recientes();
+  const r=LS.get('rec',[]).filter(x=>x!==C[i][3][0][0]);r.unshift(C[i][3][0][0]);LS.set('rec',r.slice(0,15));Orden.chip();
   if((C[i][0]===1||C[i][0]===2)&&navigator.onLine){
     try{if(C[i][0]===2)pintar(i,'Buscando el texto en español…');if(await oficial(i)){if(t===turno)pintar(i);return}}catch(e){}
     if(C[i][0]===2){let bien=true;const caras=[];
@@ -114,11 +114,11 @@ async function abrir(i,origen){
     if(t===turno)pintar(i);
   }
 }
-function cerrar(){turno++;actual=null;$('ficha').hidden=$('barra').hidden=true;if(desde==='camara'){vista(false);seguir()}}
+function cerrar(){turno++;actual=null;$('ficha').hidden=$('barra').hidden=true;if(Orden.pend!=null){actual=Orden.pend;return}if(desde==='camara'){vista(false);seguir()}}
 $('otra').onclick=()=>history.back();
 $('noes').onclick=()=>{const u=ultimas.slice();turno++;actual=null;$('ficha').hidden=$('barra').hidden=true;vista(true);lista('¿Cuál de estas es?',u.filter((x,k)=>k),'lista')};
 addEventListener('popstate',()=>{if(actual!=null)cerrar()});
-const ir=(i,o)=>{history.pushState({c:1},'');abrir(i,o)};
+const ir=(i,o)=>{if(Orden.modo!=='jugar'){Orden.abre(i,o);return}history.pushState({c:1},'');abrir(i,o)};
 
 // ---------- buscador ----------
 function item(i){const c=C[i],f=c[3][0];return `<button class="it" data-i="${i}"><span><b>${esc(nom(c))}</b><small>${f[1]?esc(f[0])+' · ':''}${esc(f[2])}</small></span><span>${costo(f[3])}</span></button>`}
@@ -126,13 +126,13 @@ function lista(t,ids){$('lista').innerHTML=`<h2>${esc(t)}</h2>`+(ids.length?ids.
 function inicioLista(){$('lista').innerHTML='<h2>Mis mazos</h2><div class="mazos">'+Object.keys(MZ).map(m=>`<button class="btn2" data-m="${esc(m)}">${esc(m)}</button>`).join('')+'</div><h2>Últimas cartas</h2>'+LS.get('rec',[]).map(n=>porNombre.get(n)).filter(x=>x!=null).map(item).join('')+`<h2>Cartas nuevas</h2><p style="margin:4px 0 10px;color:var(--luz2)">Con internet, Grimorio baja los textos oficiales en español de los sets recientes.</p><button class="btn2" id="bact">Actualizar ahora</button>`;
   $('bact').onclick=async()=>{const b=$('bact');b.disabled=true;b.textContent='Actualizando…';try{const n=await actualizar(true);b.textContent=n<0?'Sin internet':`Listo: ${n} cartas`}catch(e){b.textContent='No se pudo. Toca para reintentar'}b.disabled=false}}
 function vista(l){$('lista').hidden=$('volver').hidden=!l;$('cam').hidden=$('bfoto').hidden=l;if(l)pausar();else if(actual==null){$('q').value='';seguir()}}
-let tq;$('q').oninput=()=>{clearTimeout(tq);tq=setTimeout(()=>{const v=$('q').value.trim();vista(true);v?lista('Resultados',Lector.buscar(v,peso)):inicioLista()},90)};
-$('q').onfocus=()=>{vista(true);if(!$('q').value.trim())inicioLista()};
+let tq;$('q').oninput=()=>{clearTimeout(tq);tq=setTimeout(()=>{const v=$('q').value.trim();vista(true);v?lista('Resultados',Lector.buscar(v,peso)):Orden.inicio()},90)};
+$('q').onfocus=()=>{vista(true);if(!$('q').value.trim())Orden.inicio()};
 $('q').onkeydown=e=>{if(e.key==='Enter'){const b=$('lista').querySelector('.it');if(b)b.click()}};
 $('volver').onclick=()=>{$('q').blur();vista(false)};
-$('lista').onclick=e=>{const b=e.target.closest('[data-i],[data-m]');if(!b)return;if(b.dataset.m)return lista(b.dataset.m,MZ[b.dataset.m].map(n=>porNombre.get(n)).filter(x=>x!=null).sort((a,b)=>nom(C[a]).localeCompare(nom(C[b]),'es')));ir(+b.dataset.i,'lista')};
+$('lista').onclick=e=>{const o=e.target.closest('[data-o],[data-l]');if(o){if(o.dataset.l)Orden.accion(o.dataset.l,o);else if(o.dataset.o)Orden.abre(+o.dataset.o,'orden');return}const b=e.target.closest('[data-i],[data-m]');if(!b)return;if(b.dataset.m)return lista(b.dataset.m,MZ[b.dataset.m].map(n=>porNombre.get(n)).filter(x=>x!=null).sort((a,b)=>nom(C[a]).localeCompare(nom(C[b]),'es')));ir(+b.dataset.i,'lista')};
 function recientes(){const r=LS.get('rec',[]).map(n=>porNombre.get(n)).filter(x=>x!=null).slice(0,8);$('rec').innerHTML=r.map(i=>`<button data-i="${i}">${esc(nom(C[i]))}</button>`).join('');$('rec').hidden=!r.length}
-$('rec').onclick=e=>{const b=e.target.closest('[data-i]');if(b)ir(+b.dataset.i,$('lista').hidden?'camara':'lista')};
+$('rec').onclick=e=>{if(e.target.closest('[data-carpeta]')){$('q').value='';vista(true);Orden.verLista();return}const b=e.target.closest('[data-i]');if(b)ir(+b.dataset.i,$('lista').hidden?'camara':'lista')};
 
 // ---------- cámara ----------
 const v=$('video');let flujo=null,activo=false,corriendo=false,voto=null,gir=0,sinVer=0,previa=null,sinPrevia=0;
@@ -212,7 +212,7 @@ document.addEventListener('visibilitychange',async()=>{
 // ---------- partida ----------
 (async()=>{
   try{await cargar()}catch(e){console.error(e);di('No pude cargar las cartas. Ábrela una vez con internet.');return}
-  recientes();seguir();
+  Orden.arranca();
   if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   setTimeout(()=>actualizar(false).catch(()=>{}),6000);

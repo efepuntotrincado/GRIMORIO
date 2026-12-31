@@ -66,6 +66,26 @@ details p{white-space:pre-line;margin:8px 0;font-family:var(--ser);font-size:17p
 .m{display:inline-grid;place-items:center;min-width:1.2em;height:1.2em;border-radius:.6em;padding:0 .22em;font:700 .8em/1 -apple-system,system-ui,sans-serif;background:#cbc3b8;color:#1c1310;vertical-align:.06em;margin:0 1px;white-space:nowrap}
 .mW{background:#fff6cf;box-shadow:inset 0 0 0 1px #cdb977}.mU{background:#9fd0ef}.mB{background:#3a3036;color:#fff}.mR{background:#ee9a7c}.mG{background:#8fcb9b}
 .mT{background:#4a3a30;color:#fff}
+#modos{display:flex;gap:4px;background:var(--noche2);border-radius:12px;padding:4px;margin-bottom:10px}
+#modos button{flex:1;min-height:42px;border-radius:9px;font-weight:600;color:var(--luz2)}
+#modos button[aria-pressed=true]{background:var(--oro);color:#231503}
+#hoja{position:fixed;left:0;right:0;bottom:0;max-height:86%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--hoja);color:var(--tinta);border-radius:20px 20px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 14px);box-shadow:0 -8px 30px rgba(0,0,0,.5)}
+#hoja h1{font:700 25px/1.12 var(--ser);margin:0}
+.pre{margin:10px 0 0;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.pre b{font:700 27px var(--ser)}.pre span,.nota{color:var(--tinta2);font-size:15px}
+#lista .nota{color:var(--luz2);margin:2px 0}
+.ver{font-weight:600;margin:10px 0 0;min-height:1.4em}
+.pido{display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:600}.pido input{flex:1;min-width:0;height:48px;border:1.5px solid #b89a5e;border-radius:10px;background:#fffaf0;padding:0 12px;font-size:19px}
+.mon{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
+.mon button{min-height:58px;border:1.5px solid #b89a5e;border-radius:12px;font-weight:700;font-size:18px}
+.mon button.si{background:#5b1420;color:#fff3d8;border-color:#5b1420}.mon small{display:block;font-weight:500;font-size:14px}
+.ya{margin-top:10px;font-size:15px}.ya button{text-decoration:underline;padding:8px 6px;font-weight:600}
+#hoja details{margin-top:12px}
+.ed{display:flex;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #e0cfa8}.ed>span{flex:1;min-width:0}.ed small{display:block;color:var(--tinta2);font-size:14px}
+.ed button{min-height:44px;min-width:74px;border:1.5px solid #b89a5e;border-radius:10px;padding:3px 8px;font-weight:600}.ed button.si{background:var(--tu);color:#fff;border-color:var(--tu)}.ed button.si small{color:#fff}
+.noes{text-decoration:underline;min-height:44px;font-weight:600}
+.pies{display:flex;gap:10px;margin:14px 0 8px}.pies .btn2{flex:1;border-color:#b89a5e}
+#hecho{position:absolute;left:12px;right:12px;bottom:12px;background:var(--hoja);color:var(--tinta);border-radius:12px;padding:6px 8px 6px 14px;display:flex;align-items:center;gap:6px;font-weight:600;z-index:2}#hecho span{flex:1;min-width:0}#hecho button{min-height:44px;min-width:44px;padding:0 10px;color:#5b1420;font-weight:700}
+.mont{border-color:var(--linea)}.mont summary{color:var(--oro)}
 @media (prefers-reduced-motion:no-preference){#ficha{animation:sube .16s ease-out}@keyframes sube{from{transform:translateY(24px);opacity:0}}}
 </style></head><body>
 <main id="app">
@@ -74,10 +94,12 @@ details p{white-space:pre-line;margin:8px 0;font-family:var(--ser);font-size:17p
     <div id="marco"><div id="banda"></div></div>
     <button id="linterna" aria-label="Linterna" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2 5 14h6l-1 8 8-12h-6z"/></svg></button>
     <div id="aviso" role="status">Cargando las cartas…</div>
+    <div id="hecho" hidden></div>
     <div id="sincam" hidden><p id="sintxt"></p><button class="btn" id="activar">Activar cámara</button></div>
   </section>
   <section id="lista" hidden aria-label="Resultados"></section>
   <footer id="pie">
+    <div id="modos" role="group" aria-label="Modo"><button data-modo="jugar" aria-pressed="true">Jugar</button><button data-modo="comprar" aria-pressed="false">Comprar</button><button data-modo="ordenar" aria-pressed="false">Ordenar</button></div>
     <div id="fila">
       <input id="q" type="search" placeholder="Busca por nombre" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Busca por nombre">
       <button class="btn2" id="volver" aria-label="Volver a la cámara" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h4l2-3h6l2 3h4v11H3z" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6"/></svg></button>
@@ -87,7 +109,8 @@ details p{white-space:pre-line;margin:8px 0;font-family:var(--ser);font-size:17p
     <div id="rec"></div>
   </footer>
 </main>
+<section id="hoja" hidden aria-label="Precio y orden"></section>
 <article id="ficha" hidden aria-live="polite"></article>
 <nav id="barra" hidden><button class="btn" id="otra">Escanear otra</button><button class="btn2" id="noes">No es esta</button></nav>
-<script src="lector.js"></script><script src="explica.js"></script><script src="app.js"></script>
+<script src="lector.js"></script><script src="explica.js"></script><script src="app.js"></script><script src="orden.js"></script>
 </body></html>
