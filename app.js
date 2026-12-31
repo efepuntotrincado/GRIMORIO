@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),VERSION='2.0';
+const $=id=>document.getElementById(id),VERSION='2.1';
 let C=[],EN=null,MZ={},porNombre=new Map(),enMazo=new Map(),actual=null,desde='camara',ultimas=[];
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('grimorio.'+k))??d}catch{return d}},set(k,v){const s=JSON.stringify(v);try{localStorage.setItem('grimorio.'+k,s);return true}catch{
   // sin espacio: los precios guardados se pueden volver a bajar, tu colección no
@@ -13,7 +13,7 @@ const nom=c=>c[3][0][1]||c[3][0][0];
 // ---------- datos ----------
 async function cargar(){
   const [a,b]=await Promise.all([fetch('cartas.json').then(r=>r.json()),fetch('mazos.json').then(r=>r.json())]);
-  C=a;MZ0=b;aplicarMazos();await aplicarNuevas();indexar();
+  C=a;leerMazos(b);aplicarMazos();await aplicarNuevas();indexar();
 }
 function indexar(){
   Lector.limpiar();porNombre.clear();
@@ -21,7 +21,7 @@ function indexar(){
   indexarMazos();
 }
 function indexarMazos(){
-  enMazo.clear();coloresMazos();
+  enMazo.clear();coloresMazos();mejoras();
   for(const [m,l] of Object.entries(MZ))for(const n of l){const i=porNombre.get(n);if(i!=null)enMazo.set(i,(enMazo.get(i)||[]).concat(m))}
 }
 const peso=i=>C[i][1]+(enMazo.has(i)?35:0);

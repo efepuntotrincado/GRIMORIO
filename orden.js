@@ -1,7 +1,7 @@
 // Modos Comprar y Ordenar. En Jugar nada de esto aparece.
 const MONT={buena:['Buena','Joyas y cartas muy jugadas. Primeras páginas de la carpeta.'],util:['Útil','Sirven para tus mazos. Al medio, por color.'],vender:['Vender','Tienen precio y no las usas. Últimas páginas.'],challa:['Challa','A la otra caja.'],mazo:['En un mazo','Cartones reales que ya están armados en un mazo.'],previa:['Por ordenar','Copias que ya conocía. Escanéalas o tócalas para darles su lugar.']};
 const Orden=(()=>{
-  let modo=LS.get('modo','jugar'),L=LS.get('orden',[]),PR=LS.get('precios',{}),pend=null,origen='camara',info=null,ed=null,ult=null,vez=0,cualMazo=false,idioma='',rapido=null,IX=null,sel=0,gest=false,primeras=[];const abiertos=new Set();
+  let modo=LS.get('modo','jugar'),L=LS.get('orden',[]).map(x=>REN[x.z]?{...x,z:REN[x.z]}:x),PR=LS.get('precios',{}),pend=null,origen='camara',info=null,ed=null,ult=null,vez=0,cualMazo=false,idioma='',rapido=null,IX=null,sel=0,gest=false,primeras=[];const abiertos=new Set();
   if(!['jugar','comprar','ordenar'].includes(modo))modo='jugar';
   const guarda=()=>{IX=null;if(!LS.set('orden',L)){const p=$('hecho');p.innerHTML='<span>No queda espacio en el teléfono: guarda un respaldo ahora.</span>';p.hidden=false}};
   const indice=()=>{if(!IX){IX=new Map();for(const x of L){const a=IX.get(x.n);a?a.push(x):IX.set(x.n,[x])}}return IX};
@@ -36,6 +36,7 @@ const Orden=(()=>{
     if(ya>=Math.max(2,m.length)&&!gest)return[p>=1?'vender':'challa',`Ya guardaste ${ya}. Esta te sobra${p?`: vale cerca de ${clp(p)}`:''}.`];
     if(rk&&rk<=1500)return['buena','Es de las más jugadas en Commander.'+(m.length?` Está en tu lista de ${m[0]}.`:'')];
     if(m.length)return['util',`Está en tu lista de ${m.join(', ')}.`];
+    const mj=MEJ.get(c[3][0][0]);if(mj)return['util',`Entra en tu ${mj.map(x=>`${x[0]} de bracket ${x[1]}`).join(' y ')}.`];
     if(p>=3)return['vender',`Vale cerca de ${clp(p)} y no está en tus mazos.`];
     if(/enano/.test(ti)&&cal.includes('Thorin'))return['util','Es un Enano: reserva para el Thorin.'];
     if(/elfo/.test(ti)&&cal.includes('Thranduil'))return['util','Es un Elfo: reserva para el Thranduil.'];
@@ -66,7 +67,7 @@ const Orden=(()=>{
     if(leyo)h+=`<p class="nota">${esc(leyo)}</p>`;
     if(modo==='comprar'){
       h+=`<label class="pido">Me piden $<input id="pide" inputmode="numeric" value="${esc(pide)}" placeholder="2.000"></label><p id="ver" class="ver" role="status">${veredicto(+pide.replace(/\D/g,''))}</p>`;
-      if(m)h+=`<p class="av">Está en tu lista de ${esc(m.join(', '))}.</p>`;
+      if(m)h+=`<p class="av">Está en tu lista de ${esc(m.join(', '))}.</p>`;else if(MEJ.has(n))h+=`<p class="av">Entra en tu ${esc(MEJ.get(n).map(x=>`${x[0]} de bracket ${x[1]}`).join(' y '))}.</p>`;
       if(t.length)h+=`<p class="av">Ya tienes ${t.length}: ${esc([...new Set(t.map(lugar))].join(', '))}.</p>`;
       h+=`<div class="pies"><button class="btn2" data-a="qui">${Quiero.tiene(n)?'Sacar de Buscadas':'Agregar a Buscadas'}</button><button class="btn" data-a="compre">La compré</button></div>`;
     }else if(gest&&t.length){
@@ -170,7 +171,7 @@ const Orden=(()=>{
     if(top.length>2)h+=`<details class="mont" data-k="top"${abiertos.has('top')?' open':''}><summary>Las más valiosas</summary>${top.map(x=>{const i=porNombre.get(x.n);return `<button class="it" data-o="${i??''}"><span><b>${esc(i==null?x.n:nom(C[i]))}</b><small>${esc([x.e,lugar(x)].filter(Boolean).join(' · '))}</small></span><span>${clp(x.u)}</span></button>`}).join('')}</details>`;
     h+=`<div class="mazos" style="margin-top:18px">${falta?`<button class="btn2" data-l="pre">Buscar ${falta} precio${falta>1?'s':''} que falta${falta>1?'n':''}</button>`:''}${L.length?'<button class="btn2" data-l="com">Lista para el PC</button><button class="btn2" data-l="res">Guardar respaldo</button>':''}<button class="btn2" data-l="rec">Restaurar</button></div><input type="file" id="fres" accept=".json,application/json" hidden>`;
     $('lista').innerHTML=h;$('lista').scrollTop=alto;$('lista').querySelectorAll('.mont').forEach(d=>d.ontoggle=()=>abiertos[d.open?'add':'delete'](d.dataset.k));
-    $('fres').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.orden))throw 0;const N=j.orden.filter(x=>x&&typeof x.n==='string'&&MONT[x.m]).map(x=>({n:x.n,m:x.m,e:String(x.e||''),u:typeof x.u==='number'?x.u:null,t:+x.t||0,l:x.l==='es'||x.l==='en'?x.l:'',...(typeof x.p==='number'?{p:x.p}:{}),...(typeof x.z==='string'?{z:x.z.slice(0,40)}:{})}));const ya=new Set(L.map(x=>x.t+x.n)),hay={};L.forEach(x=>hay[x.n]=(hay[x.n]||0)+1);
+    $('fres').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.orden))throw 0;const N=j.orden.filter(x=>x&&typeof x.n==='string'&&MONT[x.m]).map(x=>({n:x.n,m:x.m,e:String(x.e||''),u:typeof x.u==='number'?x.u:null,t:+x.t||0,l:x.l==='es'||x.l==='en'?x.l:'',...(typeof x.p==='number'?{p:x.p}:{}),...(typeof x.z==='string'?{z:REN[x.z]||x.z.slice(0,40)}:{})}));const ya=new Set(L.map(x=>x.t+x.n)),hay={};L.forEach(x=>hay[x.n]=(hay[x.n]||0)+1);
       // las conocidas solo completan lo que falta: lo que ya escaneaste no se cuenta dos veces
       L=L.concat(N.filter(x=>{if(ya.has(x.t+x.n))return false;if((x.m==='previa'||j.conocidas)&&hay[x.n]>0){hay[x.n]--;return false}return true}));if(j.mazos&&typeof j.mazos==='object'){const M=LS.get('mazos',{});for(const k in j.mazos)if(!(k in M)&&(j.mazos[k]===null||Array.isArray(j.mazos[k])))M[k.slice(0,40)]=j.mazos[k]&&j.mazos[k].filter(n=>typeof n==='string');LS.set('mazos',M);aplicarMazos();indexarMazos()}if(Array.isArray(j.quiero))j.quiero.forEach(n=>typeof n==='string'&&Quiero.pon(n));guarda();chip();verLista()}catch(_){alertaLista('Ese archivo no es un respaldo de Grimorio.')}};
   }

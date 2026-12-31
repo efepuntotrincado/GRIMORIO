@@ -1,5 +1,12 @@
 // Filtros de búsqueda, mazos propios, cartas buscadas, aclaraciones y ajustes.
-let MZ0={},COLM={};
+let MZ0={},COLM={},VER={};const MEJ=new Map();
+const REN={'Multiverse Reforged':'Jace','Orzhov de vidas':'Vidas'}; // nombres viejos de los mazos
+const parte=x=>{const m=x.match(/^(\d+) (.+)$/);return m?[m[2],+m[1]]:[x,1]};
+function leerMazos(b){VER=b;MZ0={};for(const m in b)MZ0[m]=[b[m].cmd,...b[m].v.hoy.l.map(x=>parte(x)[0]).filter(n=>!BASICAS.has(n))];
+  const p=LS.get('mazos',{});let ch=false;for(const v in REN)if(v in p){if(!(REN[v] in p))p[REN[v]]=p[v];delete p[v];ch=true}if(ch)LS.set('mazos',p)}
+// cartas que hoy no están en el mazo, pero sí en una de sus versiones de bracket
+function mejoras(){MEJ.clear();for(const m in VER){if(!MZ[m])continue;const h=new Set(MZ[m]);for(const b of ['3','4','5'])for(const x of (VER[m].v[b]||{l:[]}).l){const n=parte(x)[0];if(h.has(n)||BASICAS.has(n))continue;const a=MEJ.get(n)||[];if(!a.some(y=>y[0]===m))MEJ.set(n,a.concat([[m,b]]))}}}
+const listaDe=(m,b)=>{const V=VER[m]&&VER[m].v[b];if(b==='hoy'&&(!V||LS.get('mazos',{})[m]))return MZ[m].map(n=>[n,1]);return [[VER[m].cmd,1],...V.l.map(parte)]};
 const BASICAS=new Set(['Plains','Island','Swamp','Mountain','Forest','Wastes']);
 const CIc=new Map();
 function identidad(i){let r=CIc.get(C[i]);if(!r){r=[...new Set(C[i][3].map(f=>f[3].replace(/[^WUBRG]/g,'')+(f[5].replace(/\([^()]*\)/g,'').match(/\{[^}]+\}/g)||[]).join('').replace(/[^WUBRG]/g,'')).join(''))];CIc.set(C[i],r)}return r}
@@ -53,14 +60,23 @@ function cierraPanel(){$('panel').hidden=$('velo').hidden=true;seguir()}
 const estadoDe=(n,m)=>{const X=Orden.copias(n);if(X.some(x=>x.m==='mazo'&&x.z===m))return'aqui';if(X.some(x=>x.m!=='mazo'))return'suelta';return X.length?'otro':'falta'};
 const NEST={aqui:'Reales en el mazo',suelta:'Las tienes sueltas',otro:'En otro mazo',falta:'Te faltan'};let verE='';
 const GR=[['Criaturas',/criatura/i],['Planeswalkers',/planeswalker/i],['Instantáneos',/instantáneo/i],['Conjuros',/conjuro/i],['Encantamientos',/encantamiento/i],['Artefactos',/artefacto/i],['Tierras',/tierra/i],['Otras',/./]];
-function verMazo(m,e){
-  if(!MZ[m])return inicioLista();verE=e||'';const J=Orden.modo==='jugar',I=MZ[m].map(n=>[n,porNombre.get(n)]),cu={aqui:0,suelta:0,otro:0,falta:0},est={};for(const [n] of I){est[n]=estadoDe(n,m);cu[est[n]]++}
-  let h=`<h2>${esc(m)} · ${I.length} cartas distintas</h2>`;
-  if(!J)h+=`<div class="sg li">${Object.entries(NEST).map(([k,t])=>`<button data-e="${k}" data-mz="${esc(m)}" aria-pressed="${verE===k}">${t}: ${cu[k]}</button>`).join('')}</div>`;
-  const V=I.filter(([n])=>!verE||est[n]===verE),ya=new Set();
+let verB='hoy',verM='';const BRA={3:'Bracket 3, Clash: hasta 3 Game Changers, sin maná rápido ni combos de dos cartas.',4:'Bracket 4, High-Power: hasta 6 Game Changers y combos permitidos.',5:'Bracket 5, Unlimited: sin límites, para jugar cEDH.'};
+function verMazo(m,e,b){
+  if(!MZ[m])return inicioLista();if(m!==verM)verB='hoy';verM=m;if(b)verB=b;verE=e||'';const J=Orden.modo==='jugar',V0=VER[m]&&VER[m].v[verB],T=listaDe(m,verB),hoyS=new Set(MZ[m]),I=T.filter(x=>!BASICAS.has(x[0])).map(([n])=>[n,porNombre.get(n)]),bas=T.filter(x=>BASICAS.has(x[0])),cu={aqui:0,suelta:0,otro:0,falta:0},est={};
+  for(const [n] of I){est[n]=estadoDe(n,m);cu[est[n]]++}
+  const este=new Set(I.map(x=>x[0])),sale=verB==='hoy'?[]:MZ[m].filter(n=>!este.has(n)),entra=verB==='hoy'?[]:I.filter(([n])=>!hoyS.has(n));
+  let h=`<h2>${esc(m)}</h2>`;
+  if(VER[m])h+=`<div class="sg" role="group" aria-label="Versión">${[['hoy','Hoy'],['3','B3'],['4','B4'],['5','B5']].map(([k,t])=>`<button data-vb="${k}" data-mz="${esc(m)}" aria-pressed="${verB===k}">${t}</button>`).join('')}</div>`;
+  if(BRA[verB])h+=`<p class="nota">${BRA[verB]}</p>`;
+  if(V0&&V0.t&&!(verB==='hoy'&&LS.get('mazos',{})[m]))h+=V0.t.split('\n').map(x=>`<p class="plan">${esc(x)}</p>`).join('');
+  if(V0&&V0.gc.length&&verB!=='hoy')h+=`<details class="mont"><summary>Game Changers · ${V0.gc.length}</summary><p class="nota">${esc(V0.gc.join(', '))}</p></details>`;
+  const bt=(k,t)=>`<button data-e="${k}" data-mz="${esc(m)}" aria-pressed="${verE===k}">${t}</button>`;
+  h+='<div class="sg li">'+(verB!=='hoy'?bt('entra',`Entran: ${entra.length}`)+bt('sale',`Salen: ${sale.length}`):'')+(J?'':Object.entries(NEST).map(([k,t])=>bt(k,`${t}: ${cu[k]}`)).join(''))+'</div>';
+  const V=verE==='sale'?sale.map(n=>[n,porNombre.get(n)]):verE==='entra'?entra:I.filter(([n])=>!verE||est[n]===verE),ya=new Set();
   for(const [g,rx] of GR){const X=V.filter(([n,i])=>i!=null&&!ya.has(n)&&rx.test(C[i][3][0][2]));X.forEach(x=>ya.add(x[0]));if(X.length)h+=`<h2>${g} · ${X.length}</h2>`+X.map(x=>x[1]).sort((a,b)=>cmc(C[a][3][0][3])-cmc(C[b][3][0][3])||nom(C[a]).localeCompare(nom(C[b]),'es')).map(item).join('')}
   const sin=V.filter(x=>x[1]==null);if(sin.length)h+=`<h2>No las conozco</h2><p>${esc(sin.map(x=>x[0]).join(', '))}</p>`;
-  h+=`<div class="mazos" style="margin-top:18px">${!J&&cu.falta?`<button class="btn2" data-mzf="${esc(m)}">Pasar las ${cu.falta} que faltan a Buscadas</button>`:''}<button class="btn2" data-mzc="${esc(m)}">Copiar lista</button><button class="btn2" data-mze="${esc(m)}">Editar</button></div>`;
+  if(bas.length&&!verE)h+=`<h2>Básicas · ${bas.reduce((a,x)=>a+x[1],0)}</h2><p>${bas.map(([n,q])=>q+' '+esc(nom(C[porNombre.get(n)]||[0,0,0,[[n]]]))).join(', ')}</p>`;
+  h+=`<div class="mazos" style="margin-top:18px">${!J&&cu.falta?`<button class="btn2" data-mzf="${esc(m)}">Pasar las ${cu.falta} que faltan a Buscadas</button>`:''}<button class="btn2" data-mzc="${esc(m)}">Copiar lista</button>${verB==='hoy'?`<button class="btn2" data-mze="${esc(m)}">Editar</button>`:`<button class="btn2" data-mza="${esc(m)}">Ya lo armé así</button>`}</div>`;
   $('lista').innerHTML=h;$('lista').scrollTop=0;
 }
 function leerLista(t){const ok=[],mal=[];for(let l of t.split('\n')){l=l.trim();if(!l||/^(commander|comandante|deck|mazo|sideboard|companion|about|name\b.*|\/\/.*|#.*)$/i.test(l))continue;
@@ -94,11 +110,13 @@ async function copiar(t,b,ok){try{await navigator.clipboard.writeText(t);b.textC
 function clicExtra(e){
   const b=e.target.closest('button');if(!b)return false;const d=b.dataset;
   if(d.mas){tope+=120;const s=$('lista').scrollTop;buscarLista();$('lista').scrollTop=s}
-  else if(d.m!=null)verMazo(d.m);
-  else if(d.e)verMazo(d.mz,verE===d.e?'':d.e);
+  else if(d.m!=null){verM='';verMazo(d.m)}
+  else if(d.vb)verMazo(d.mz,'',d.vb);
+  else if(d.e){const s=$('lista').scrollTop;verMazo(d.mz,verE===d.e?'':d.e);$('lista').scrollTop=s}
+  else if(d.mza){if(d.seguro){const p=LS.get('mazos',{});p[d.mza]=listaDe(d.mza,verB).map(x=>x[0]).filter(n=>!BASICAS.has(n));LS.set('mazos',p);aplicarMazos();indexarMazos();verMazo(d.mza,'','hoy')}else{b.dataset.seguro=1;b.textContent='Toca de nuevo: esta pasa a ser la de hoy'}}
   else if(d.mze!=null)editaMazo(d.mze||undefined);
-  else if(d.mzc)copiar(MZ[d.mzc].map(n=>'1 '+n).join('\n'),b);
-  else if(d.mzf){const X=MZ[d.mzf].filter(n=>estadoDe(n,d.mzf)==='falta');X.forEach(n=>Quiero.pon(n));b.textContent=`Listo: ${X.length} en Buscadas`;b.disabled=true}
+  else if(d.mzc)copiar(listaDe(d.mzc,verB).map(([n,q])=>q+' '+n).join('\n'),b);
+  else if(d.mzf){const X=listaDe(d.mzf,verB).map(x=>x[0]).filter(n=>!BASICAS.has(n)&&estadoDe(n,d.mzf)==='falta');X.forEach(n=>Quiero.pon(n));b.textContent=`Listo: ${X.length} en Buscadas`;b.disabled=true}
   else if(d.qc)copiar('Hola, busco estas cartas de Magic:\n'+Quiero.L.map(n=>{const i=porNombre.get(n),es=i!=null&&C[i][3][0][1];return '- '+n+(es?` (${es})`:'')}).join('\n'),b,'Copiada: pégala en WhatsApp');
   else if(d.qb){if(d.seguro){Quiero.L=[];LS.set('quiero',[]);inicioLista()}else{b.dataset.seguro=1;b.textContent='Toca de nuevo para vaciar'}}
   else if(d.le){LS.set('letra',Math.min(1.45,Math.max(.85,+(LS.get('letra',1)+.15*d.le).toFixed(2))));letra();inicioLista();$('lista').scrollTop=1e6}
