@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),VERSION='1.3';
+const $=id=>document.getElementById(id),VERSION='1.4';
 let C=[],EN=null,MZ={},porNombre=new Map(),enMazo=new Map(),actual=null,desde='camara',ultimas=[];
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('grimorio.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('grimorio.'+k,JSON.stringify(v))}catch{}}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -118,7 +118,7 @@ function cerrar(){turno++;actual=null;$('ficha').hidden=$('barra').hidden=true;i
 $('otra').onclick=()=>history.back();
 $('noes').onclick=()=>{const u=ultimas.slice();turno++;actual=null;$('ficha').hidden=$('barra').hidden=true;vista(true);lista('¿Cuál de estas es?',u.filter((x,k)=>k),'lista')};
 addEventListener('popstate',()=>{if(actual!=null)cerrar()});
-const ir=(i,o)=>{if(Orden.modo!=='jugar'){Orden.abre(i,o);return}history.pushState({c:1},'');abrir(i,o)};
+const ir=(i,o,idi)=>{if(Orden.modo!=='jugar'){Orden.idioma=idi||'';Orden.abre(i,o);return}history.pushState({c:1},'');abrir(i,o)};
 
 // ---------- buscador ----------
 function item(i){const c=C[i],f=c[3][0];return `<button class="it" data-i="${i}"><span><b>${esc(nom(c))}</b><small>${f[1]?esc(f[0])+' · ':''}${esc(f[2])}</small></span><span>${costo(f[3])}</span></button>`}
@@ -163,7 +163,7 @@ function zona(){
   const x=Math.max(0,ox+(b.left-r.left)/e),y=Math.max(0,oy+(b.top-my-r.top)/e);
   return [x,y,Math.min(v.videoWidth-x,b.width/e),Math.min(v.videoHeight-y,(b.height+2*my)/e)];
 }
-function acepta(p){previa=p.id;sinPrevia=0;ultimas=[p.id,...Lector.buscar(p.leido,peso).filter(x=>x!==p.id)].slice(0,8);activo=false;if(navigator.vibrate)navigator.vibrate(40);$('banda').classList.add('ve');setTimeout(()=>$('banda').classList.remove('ve'),500);ir(p.id,'camara')}
+function acepta(p){previa=p.id;sinPrevia=0;ultimas=[p.id,...Lector.buscar(p.leido,peso).filter(x=>x!==p.id)].slice(0,8);activo=false;if(navigator.vibrate)navigator.vibrate(40);$('banda').classList.add('ve');setTimeout(()=>$('banda').classList.remove('ve'),500);const fs=C[p.id][3],E=fs.some(f=>f[1]&&Lector.norm(f[1])===p.nombre),I=fs.some(f=>Lector.norm(f[0])===p.nombre);ir(p.id,'camara',E&&!I?'es':I&&!E?'en':'')}
 async function bucle(){
   corriendo=true;
   try{
