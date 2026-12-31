@@ -1,0 +1,135 @@
+// Buscador de nombres (tolera errores) y lectura del nombre con la cámara. Todo ocurre en el teléfono.
+const Lector=(()=>{
+  const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’'`´]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+  let N=[],G=new Map(),W=new Map(); // N: [normalizado, idCarta]
+  const grams=s=>{const t=' '+s+' ',o=new Set();for(let i=0;i<t.length-2;i++)o.add(t.substr(i,3));return o};
+  function agregar(txt,id){
+    const n=norm(txt);if(!n)return;const k=N.length;N.push([n,id]);
+    for(const g of grams(n)){let a=G.get(g);if(!a)G.set(g,a=[]);a.push(k)}
+  }
+  function limpiar(){N=[];G=new Map()}
+  function lev(a,b,max){
+    const m=a.length,n=b.length;if(Math.abs(m-n)>max)return max+1;
+    let p=new Uint8Array(n+1),q=new Uint8Array(n+1);for(let j=0;j<=n;j++)p[j]=j;
+    for(let i=1;i<=m;i++){q[0]=i;let mn=i;for(let j=1;j<=n;j++){const c=a.charCodeAt(i-1)===b.charCodeAt(j-1)?0:1;const v=Math.min(p[j]+1,q[j-1]+1,p[j-1]+c);q[j]=v;if(v<mn)mn=v}
+      if(mn>max)return max+1;[p,q]=[q,p]}
+    return p[n];
+  }
+  const sim=(a,b)=>{const L=Math.max(a.length,b.length),mx=Math.ceil(L*.45),d=lev(a,b,mx);return d>mx?0:1-d/L};
+  function candidatos(n,tope){
+    const c=new Map(),gs=grams(n);
+    for(const g of gs){const a=G.get(g);if(!a)continue;const w=1/Math.log2(4+a.length);for(const k of a)c.set(k,(c.get(k)||0)+w)}
+    return [...c].map(([k,v])=>[k,v/Math.sqrt(N[k][0].length+4)]).sort((x,y)=>y[1]-x[1]).slice(0,tope).map(x=>x[0]);
+  }
+  // Compara una línea leída (con posible ruido al lado) con todos los nombres.
+  function parecido(linea){
+    const n=norm(linea);if(n.length<3)return null;
+    const pal=n.split(' ').filter((p,i,a)=>p.length>2||a.length<4||/^(a|al|de|el|en|la|lo|of|o|u|y|un|su|tu|mi|to|in|no|an|x)$/.test(p)),largo=p=>p.length>2?p.length:0,total=pal.reduce((a,p)=>a+largo(p),0),best=new Map();
+    for(const k of candidatos(n,60)){
+      const [m,id]=N[k],w=m.split(' ').length;let s=0;
+      for(let t=Math.max(1,w-1);t<=Math.min(pal.length,w+2);t++)for(let i=0;i+t<=pal.length;i++){
+        const u=pal.slice(i,i+t),v=u.join(' '),x=sim(v,m)-(total-u.reduce((a,p)=>a+largo(p),0))*.03;if(x>s)s=x}
+      s+=Math.min(m.length,24)*.0015;
+      if(!best.has(id)||best.get(id)[0]<s)best.set(id,[s,m]);
+    }
+    const o=[...best].map(([id,[s,m]])=>({id,s,m})).sort((a,b)=>b.s-a.s);
+    if(!o.length)return null;
+    return {id:o[0].id,nombre:o[0].m,s:Math.min(1,o[0].s),margen:o[0].s-(o[1]?o[1].s:0),leido:linea.trim()};
+  }
+  function buscar(q,peso){
+    const n=norm(q);if(!n)return[];const res=new Map(),ps=n.split(' ');
+    const pon=(id,v)=>{v+=Math.min(peso(id),60)*.02;if(!res.has(id)||res.get(id)<v)res.set(id,v)};
+    for(const [m,id] of N){
+      if(m===n)pon(id,100);
+      else if(m.startsWith(n))pon(id,60-m.length*.2);
+      else if((' '+m).includes(' '+n))pon(id,45-m.length*.2);
+      else if(ps.length>1&&ps.every(p=>(' '+m).includes(' '+p)))pon(id,35-m.length*.2);
+      else if(n.length>3&&m.includes(n))pon(id,20-m.length*.2);
+    }
+    if(res.size<8&&n.length>3){
+      for(const k of candidatos(n,40)){const [m,id]=N[k];let s=sim(n,m);
+        const mp=m.split(' ');let c=0;for(const p of ps){let b=0;for(const x of mp)b=Math.max(b,p===x?1:p.length>3?sim(p,x):0);c+=b*p.length}
+        s=Math.max(s,c/n.replace(/ /g,'').length*.92);if(s>.5)pon(id,s*22)}
+    }
+    return [...res].sort((a,b)=>b[1]-a[1]).slice(0,30).map(x=>x[0]);
+  }
+  // --- OCR ---
+  let trabajador=null,cargando=null;
+  function preparar(){
+    if(cargando)return cargando;
+    return cargando=(async()=>{
+      if(!window.Tesseract)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='ocr/tesseract.min.js';s.onload=ok;s.onerror=no;document.head.append(s)});
+      const b=new URL('ocr/',location.href).href;
+      const w=await Tesseract.createWorker('spa',1,{workerPath:b+'worker.min.js',corePath:b,langPath:b,workerBlobURL:false,gzip:true,cacheMethod:'none'});
+      await w.setParameters({tessedit_pageseg_mode:'7',preserve_interword_spaces:'1',user_defined_dpi:'200'});
+      return trabajador=w;
+    })().catch(e=>{cargando=null;throw e});
+  }
+  // 1) En la franja busca letras sueltas y con ellas la línea del nombre, aunque esté torcida.
+  const L1=document.createElement('canvas'),L2=document.createElement('canvas');
+  function renglones(src,x,y,w,h,inv){
+    const W=760,H=Math.max(60,Math.round(W*h/w));L1.width=W;L1.height=H;
+    const c=L1.getContext('2d',{willReadFrequently:true});c.imageSmoothingQuality='high';c.drawImage(src,x,y,w,h,0,0,W,H);
+    const d=c.getImageData(0,0,W,H).data,N=W*H,g=new Uint8Array(N),I=new Float64Array((W+1)*(H+1));
+    for(let p=0;p<N;p++)g[p]=(d[p*4]*77+d[p*4+1]*150+d[p*4+2]*29)>>8;
+    for(let j=0;j<H;j++){let s=0;for(let i=0;i<W;i++){s+=g[j*W+i];I[(j+1)*(W+1)+i+1]=I[j*(W+1)+i+1]+s}}
+    const R=Math.round(W*.026),M=new Uint8Array(N);
+    for(let j=0;j<H;j++){const a=Math.max(0,j-R),b=Math.min(H,j+R);for(let i=0;i<W;i++){const e=Math.max(0,i-R),f=Math.min(W,i+R);
+      const m=(I[b*(W+1)+f]-I[a*(W+1)+f]-I[b*(W+1)+e]+I[a*(W+1)+e])/((b-a)*(f-e)),v=g[j*W+i];
+      M[j*W+i]=inv?(v>m*1.1+9?1:0):(v<m*.9-3?1:0)}}
+    const pila=new Int32Array(N),P=[];
+    for(let p=0;p<N;p++)if(M[p]===1){let n=0,x0=W,x1=0,y0=H,y1=0,ar=0;pila[n++]=p;M[p]=2;
+      while(n){const q=pila[--n],i=q%W,j=(q/W)|0;ar++;if(i<x0)x0=i;if(i>x1)x1=i;if(j<y0)y0=j;if(j>y1)y1=j;
+        for(let dj=-1;dj<2;dj++)for(let di=-1;di<2;di++){const a=i+di,b=j+dj;if(a>=0&&b>=0&&a<W&&b<H&&M[b*W+a]===1){M[b*W+a]=2;pila[n++]=b*W+a}}}
+      const cw=x1-x0+1,ch=y1-y0+1;if(ch>=W*.011&&ch<=W*.055&&cw<=W*.24&&cw>=2&&ar>cw*ch*.12&&!(cw>ch*7&&ch<W*.02))P.push({x0,x1,y0,y1,cw,ch,cx:(x0+x1)/2})}
+    const o=[];
+    for(const s of P)for(let k=-10;k<=10;k++){const m=k*.011;let v=0,ga=[];
+      for(const q of P){const by=s.y1+(q.cx-s.cx)*m;if(Math.abs(q.y1-by)<W*.0075&&q.ch<s.ch*2.2&&q.ch>s.ch*.45){v+=Math.min(q.cw,q.ch*1.2);ga.push(q)}}
+      if(ga.length>=3)o.push({v:v-Math.abs(k)*.4,m,s,ga})}
+    o.sort((a,b)=>b.v-a.v);const sal=[];
+    for(const l of o){if(sal.length>1)break;
+      const yb=l.s.y1+(W*.3-l.s.cx)*l.m;if(sal.some(z=>Math.abs(z.yb-yb)<W*.03))continue;
+      let G=l.ga.sort((a,b)=>a.x0-b.x0);const cap=G.map(q=>q.ch).sort((a,b)=>a-b)[Math.floor(G.length*.8)];
+      // corta donde hay un hueco grande (ahí empieza el costo de maná)
+      let mejor=[],act=[];for(const q of G){if(act.length&&q.x0-act[act.length-1].x1>cap*2.6){if(act.length>mejor.length)mejor=act;act=[]}act.push(q)}if(act.length>mejor.length)mejor=act;
+      if(mejor.length<3)continue;
+      sal.push({yb,cap,m:l.m,e:w/W,x0:mejor[0].x0-cap*.9,x1:Math.max(...mejor.map(q=>q.x1))+cap*.9,by:l.s.y1,bx:l.s.cx})}
+    return sal;
+  }
+  // 2) Endereza ese renglón y lo deja listo para leer.
+  function franja(src,x,y,r,inv){
+    const an=Math.atan(r.m),z=46/(r.cap*r.e),W=Math.round((r.x1-r.x0)*r.e*z),H=92;
+    L2.width=Math.max(60,Math.min(2200,W+24));L2.height=H;const c=L2.getContext('2d',{willReadFrequently:true});c.fillStyle='#888';c.fillRect(0,0,L2.width,H);c.imageSmoothingQuality='high';
+    c.save();c.translate(12,68);c.rotate(-an);c.scale(z,z);
+    const px=x+r.x0*r.e,py=y+(r.by+(r.x0-r.bx)*r.m)*r.e;c.translate(-px,-py);c.drawImage(src,0,0);c.restore();
+    const im=c.getImageData(0,0,L2.width,H),d=im.data,hi=new Uint32Array(256);
+    for(let i=0;i<d.length;i+=4){const v=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;d[i]=v;const f=(i/4/L2.width)|0;if(f>20&&f<72)hi[v]++}
+    const T=L2.width*51;let a=0,b=255,s=0;for(;a<255&&(s+=hi[a])<T*.04;a++);s=0;for(;b>0&&(s+=hi[b])<T*.25;b--);if(inv){s=0;b=255;for(;b>0&&(s+=hi[b])<T*.04;b--);s=0;a=0;for(;a<255&&(s+=hi[a])<T*.25;a++);}
+    const k=255/Math.max(24,b-a);
+    for(let i=0;i<d.length;i+=4){let v=Math.max(0,Math.min(255,(d[i]-a)*k));if(inv)v=255-v;d[i]=d[i+1]=d[i+2]=v}
+    c.putImageData(im,0,0);return L2;
+  }
+  async function leer(src,x,y,w,h,inv){
+    const t=await preparar();let mejor=null;const L=[];
+    for(const r of renglones(src,x,y,w,h,inv)){
+      const q=await t.recognize(franja(src,x,y,r,inv),{},{text:true,blocks:false});const l=q.data.text.replace(/\n/g,' ').trim();if(l.length<3)continue;L.push(l);
+      const p=parecido(l);if(p&&(!mejor||p.s>mejor.s))mejor=p;if(mejor&&seguro(mejor))break;
+    }
+    return {mejor,texto:L.join(' | ')};
+  }
+  // Foto completa: prueba varias franjas de arriba hacia abajo.
+  async function foto(src,W,H,avisar){
+    let mejor=null;
+    const zonas=[];for(const f of [[0,.13],[.08,.22],[.18,.32],[.28,.42],[.38,.54],[.5,.66],[.62,.8]])zonas.push(f);
+    for(const inv of [false,true])for(const [a,b] of zonas){
+      if(avisar)avisar();
+      const r=await leer(src,0,H*a,W,H*(b-a),inv);
+      if(r.mejor&&(!mejor||r.mejor.s>mejor.s))mejor=r.mejor;
+      if(mejor&&seguro(mejor))return mejor;
+    }
+    return mejor;
+  }
+  const seguro=p=>p.s>=.9&&p.nombre.length>=5&&p.margen>.02;
+  const probable=p=>p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
+  return {norm,agregar,limpiar,buscar,parecido,preparar,leer,foto,seguro,probable,get n(){return N.length}};
+})();
