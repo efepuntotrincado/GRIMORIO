@@ -1,5 +1,5 @@
 // Modos Comprar y Ordenar. En Jugar nada de esto aparece.
-const MONT={buena:['Buena','Joyas y cartas muy jugadas. Primeras páginas de la carpeta.'],util:['Útil','Sirven para tus mazos. Al medio, por color.'],vender:['Vender','Tienen precio y no las usas. Últimas páginas.'],challa:['Challa','A la otra caja.'],mazo:['En un mazo','Cartones reales que ya están armados en un mazo.']};
+const MONT={buena:['Buena','Joyas y cartas muy jugadas. Primeras páginas de la carpeta.'],util:['Útil','Sirven para tus mazos. Al medio, por color.'],vender:['Vender','Tienen precio y no las usas. Últimas páginas.'],challa:['Challa','A la otra caja.'],mazo:['En un mazo','Cartones reales que ya están armados en un mazo.'],previa:['Por ordenar','Copias que ya conocía. Escanéalas o tócalas para darles su lugar.']};
 const COLMAZO={'Thorin':'RW','Thranduil':'BGU','Orzhov de vidas':'BW','Multiverse Reforged':'BRUW'};
 const Orden=(()=>{
   let modo=LS.get('modo','jugar'),L=LS.get('orden',[]),PR=LS.get('precios',{}),pend=null,origen='camara',info=null,ed=null,ult=null,vez=0,cualMazo=false,idioma='';
@@ -64,8 +64,10 @@ const Orden=(()=>{
       if(t.length)h+=`<p class="av">Ya tienes ${t.length}: ${esc([...new Set(t.map(x=>x.z||MONT[x.m][0]))].join(', '))}.</p>`;
     }else{
       const [s,por]=info===null?[null,'']:sugiere(i);
-      h+=`<p class="ver">${esc(por)}</p><div class="mon">${Object.entries(MONT).map(([k,v])=>`<button data-m="${k}" class="${k===s?'si':''}">${v[0]}${k===s?'<small>sugerida</small>':''}</button>`).join('')}</div>`;
+      h+=`<p class="ver">${esc(por)}</p><div class="mon">${Object.entries(MONT).filter(x=>x[0]!=='previa').map(([k,v])=>`<button data-m="${k}" class="${k===s?'si':''}">${v[0]}${k===s?'<small>sugerida</small>':''}</button>`).join('')}</div>`;
       if(cualMazo)h+=`<p class="ver">¿En cuál?</p><div class="mon">${[...(m||[]),...Object.keys(MZ).filter(k=>!(m||[]).includes(k)),'Otro'].map(k=>`<button data-z="${esc(k)}" class="${m&&m[0]===k?'si':''}">${esc(k)}</button>`).join('')}</div>`;
+      const pv=t.filter(x=>x.m==='previa').length;
+      h+=`<p class="nota">${pv?`Ya la conocía: esta es la copia ${t.length-pv+1} de ${t.length}.`:t.length?`Ya tienes ${t.length}. Esta sería la copia ${t.length+1}.`:'Carta nueva en tu colección.'}</p>`;
       if(t.length)h+=`<div class="ya">Ya anotadas: ${Object.keys(MONT).map(k=>[k,t.filter(x=>x.m===k).length]).filter(x=>x[1]).map(([k,q])=>`<button data-q="${k}">${MONT[k][0]} ×${q} · quitar una</button>`).join('')}</div>`;
     }
     h+=edHTML()+`<div class="pies"><button class="btn2" data-a="ver">Qué hace</button><button class="btn2" data-a="sig">${modo==='comprar'?'Siguiente':'Saltar'}</button></div>${origen==='camara'&&ultimas.length>1?'<button class="noes" data-a="noes">No es esta carta</button>':''}<p class="nota">Referencia de TCGplayer en EE. UU., vía Scryfall, con dólar a $${Math.round(dolar()).toLocaleString('es-CL')}${d.f?'':' (aproximado)'}. En Chile puede variar.</p>`;
@@ -76,16 +78,23 @@ const Orden=(()=>{
     pend=i;origen=o;info=null;ed=null;pide='';cualMazo=false;actual=i;const v=++vez,n=C[i][3][0][0];document.activeElement&&document.activeElement.blur();
     H().hidden=false;H().scrollTop=0;pinta();
     let x=false;try{x=await precios(n)||false}catch(e){x=PR[n]||false}
-    if(v!==vez||pend!==i)return;info=x;if(x&&x.E.length===1&&(x.E[0][4]||x.E[0][5]))ed={i:0,foil:!x.E[0][4]};pinta();
+    if(v!==vez||pend!==i)return;info=x;if(x&&x.E.length===1&&(x.E[0][4]||x.E[0][5]))ed={i:0,foil:!x.E[0][4]};
+    else if(x&&modo==='ordenar'){const y=L.find(z=>z.n===n&&z.m==='previa'&&/ /.test(z.e)),q=y?x.E.findIndex(e=>e[0]+' '+e[1]===y.e):-1;if(q>=0&&(x.E[q][4]||x.E[q][5]))ed={i:q,foil:!x.E[q][4]}}pinta();
   }
   function cierra(){vez++;pend=null;actual=null;H().hidden=true;if(origen==='camara'){vista(false);seguir()}else if(origen==='orden')verLista()}
+  // Si hay una copia conocida sin ordenar, esta carta es esa. Si no, es una copia nueva.
+  function mete(x){
+    const k=L.findIndex(y=>y.n===x.n&&y.m==='previa');let viejo=null;
+    if(k>=0){viejo=L[k];if(!x.e||x.e.split(' ').slice(0,2).join(' ')===viejo.e)x.e=x.e||viejo.e;x.l=x.l||viejo.l;L[k]=x}else L.push(x);
+    guarda();cambio(1);return {x,viejo};
+  }
   function anota(m,z){
     const e=ed!=null&&info?info.E[ed.i]:null,x={n:C[pend][3][0][0],m,e:e?e[0]+' '+e[1]+(ed.foil?' foil':''):'',u:refe(),t:Date.now(),l:idioma};if(z)x.z=z;
-    L.push(x);guarda();cambio(1);ult=x;chip();aviso(`${z||MONT[m][0]}: ${nom(C[pend])}`);cierra();
+    ult=mete(x);chip();aviso(`${z||MONT[m][0]}: ${nom(C[pend])}`);cierra();
   }
   let ta;function aviso(t){const b=$('hecho');b.innerHTML=`<span>${esc(t)}</span><button data-a="otra">+1</button><button data-a="des">Deshacer</button>`;b.hidden=false;clearTimeout(ta);ta=setTimeout(()=>b.hidden=true,6000)}
-  $('hecho').onclick=e=>{const a=e.target.dataset.a;if(!a||!ult)return;if(a==='otra'){L.push({...ult,t:Date.now()});guarda();cambio(1);chip();$('hecho').querySelector('span').textContent=`${MONT[ult.m][0]}: ×${L.filter(x=>x.n===ult.n&&x.m===ult.m).length}`;clearTimeout(ta);ta=setTimeout(()=>$('hecho').hidden=true,6000)}
-    else{const k=L.lastIndexOf(ult)>=0?L.lastIndexOf(ult):L.map(x=>x.n+x.m).lastIndexOf(ult.n+ult.m);if(k>=0)L.splice(k,1);guarda();chip();$('hecho').hidden=true}if(!$('lista').hidden&&modo==='ordenar'&&!$('q').value)verLista()};
+  $('hecho').onclick=e=>{const a=e.target.dataset.a;if(!a||!ult)return;if(a==='otra'){ult=mete({...ult.x,t:Date.now()});const n=L.filter(x=>x.n===ult.x.n);chip();$('hecho').querySelector('span').textContent=`${ult.x.z||MONT[ult.x.m][0]}: ×${n.filter(x=>x.m===ult.x.m&&x.z===ult.x.z).length}${ult.viejo?'':' · copia nueva'}`;clearTimeout(ta);ta=setTimeout(()=>$('hecho').hidden=true,6000)}
+    else{const k=L.indexOf(ult.x);if(k>=0){if(ult.viejo)L[k]=ult.viejo;else L.splice(k,1)}ult=null;guarda();chip();$('hecho').hidden=true}if(!$('lista').hidden&&modo==='ordenar'&&!$('q').value)verLista()};
   $('hoja').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
     if(d.ed!=null){const f=d.f==='1',i=+d.ed;ed=ed&&ed.i===i&&ed.foil===f?null:{i,foil:f};pinta()}
     else if(d.m==='mazo'){cualMazo=true;pinta()}
@@ -105,13 +114,15 @@ const Orden=(()=>{
   }
   function verLista(){
     const falta=L.filter(x=>x.u==null).length;let h=`<h2>Mi colección · ${L.length} carta${L.length===1?'':'s'} real${L.length===1?'':'es'}</h2>`;
-    if(!L.length)h+='<p>Todavía no hay cartas. Escanea una y elige su montón. Anota solo cartones reales, no proxys.</p>';
+    if(!L.length)h+='<p>Todavía no hay cartas. Escanea una y elige su montón, o toca «Restaurar» para cargar tu colección. Anota solo cartones reales, no proxys.</p>';
     else{h+='<div class="mazos"><button class="btn2" data-l="cop">Copiar para Claude</button><button class="btn2" data-l="env">Enviar archivo</button></div>';const s=LS.get('sinresp',0);if(s>=20)h+=`<p class="ver">Llevas ${s} cambios sin respaldar. Toca «Guardar respaldo» más abajo.</p>`}
     for(const [k,v] of Object.entries(MONT)){const X=L.filter(x=>x.m===k);if(!X.length)continue;const g={};X.forEach(x=>{(g[x.n]=g[x.n]||[]).push(x)});const s=X.reduce((a,x)=>a+(x.u||0),0);
-      h+=`<details class="mont"${k==='challa'||L.length>60?'':' open'}><summary>${v[0]} · ${X.length}${s?` · ${clp(s)}`:''}</summary><p class="nota">${v[1]}</p>${Object.entries(g).map(([n,z])=>[porNombre.get(n),n,z]).sort((a,b)=>(a[0]==null?a[1]:nom(C[a[0]])).localeCompare(b[0]==null?b[1]:nom(C[b[0]]),'es')).map(([i,n,z])=>`<button class="it" data-o="${i==null?'':i}"><span><b>${esc(i==null?n:nom(C[i]))}${z.length>1?' ×'+z.length:''}</b><small>${esc([...new Set(z.flatMap(x=>[x.z,x.e]).filter(Boolean))].join(', ')||'edición sin elegir')}</small></span><span>${z[0].u!=null?clp(z.reduce((a,x)=>a+(x.u||0),0)):'—'}</span></button>`).join('')}</details>`}
+      h+=`<details class="mont"${k==='challa'||k==='previa'||L.length>60?'':' open'}><summary>${v[0]} · ${X.length}${s?` · ${clp(s)}`:''}</summary><p class="nota">${v[1]}</p>${Object.entries(g).map(([n,z])=>[porNombre.get(n),n,z]).sort((a,b)=>(a[0]==null?a[1]:nom(C[a[0]])).localeCompare(b[0]==null?b[1]:nom(C[b[0]]),'es')).map(([i,n,z])=>`<button class="it" data-o="${i==null?'':i}"><span><b>${esc(i==null?n:nom(C[i]))}${z.length>1?' ×'+z.length:''}</b><small>${esc([...new Set(z.flatMap(x=>[x.z,x.e]).filter(Boolean))].join(', ')||'edición sin elegir')}</small></span><span>${z[0].u!=null?clp(z.reduce((a,x)=>a+(x.u||0),0)):'—'}</span></button>`).join('')}</details>`}
     h+=`<div class="mazos" style="margin-top:18px">${falta?`<button class="btn2" data-l="pre">Buscar ${falta} precio${falta>1?'s':''} que falta${falta>1?'n':''}</button>`:''}${L.length?'<button class="btn2" data-l="com">Lista para el PC</button><button class="btn2" data-l="res">Guardar respaldo</button>':''}<button class="btn2" data-l="rec">Restaurar</button></div><input type="file" id="fres" accept=".json,application/json" hidden>`;
     $('lista').innerHTML=h;
-    $('fres').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.orden))throw 0;const N=j.orden.filter(x=>x&&typeof x.n==='string'&&MONT[x.m]).map(x=>({n:x.n,m:x.m,e:String(x.e||''),u:typeof x.u==='number'?x.u:null,t:+x.t||0,l:x.l==='es'||x.l==='en'?x.l:'',...(typeof x.z==='string'?{z:x.z.slice(0,40)}:{})}));const ya=new Set(L.map(x=>x.t+x.n));L=L.concat(N.filter(x=>!ya.has(x.t+x.n)));guarda();chip();verLista()}catch(_){alertaLista('Ese archivo no es un respaldo de Grimorio.')}};
+    $('fres').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.orden))throw 0;const N=j.orden.filter(x=>x&&typeof x.n==='string'&&MONT[x.m]).map(x=>({n:x.n,m:x.m,e:String(x.e||''),u:typeof x.u==='number'?x.u:null,t:+x.t||0,l:x.l==='es'||x.l==='en'?x.l:'',...(typeof x.z==='string'?{z:x.z.slice(0,40)}:{})}));const ya=new Set(L.map(x=>x.t+x.n)),hay={};L.forEach(x=>hay[x.n]=(hay[x.n]||0)+1);
+      // las conocidas solo completan lo que falta: lo que ya escaneaste no se cuenta dos veces
+      L=L.concat(N.filter(x=>{if(ya.has(x.t+x.n))return false;if((x.m==='previa'||j.conocidas)&&hay[x.n]>0){hay[x.n]--;return false}return true}));guarda();chip();verLista()}catch(_){alertaLista('Ese archivo no es un respaldo de Grimorio.')}};
   }
   const alertaLista=t=>{const p=document.createElement('p');p.className='ver';p.textContent=t;$('lista').prepend(p)};
   async function comparte(nombre,txt,tipo){
@@ -125,7 +136,7 @@ const Orden=(()=>{
     if(l==='cop'){try{await navigator.clipboard.writeText(paraClaude());b.textContent='Copiada: pégala en el chat'}catch(e){comparte('Mi coleccion Magic.txt',paraClaude(),'text/plain')}}
     if(l==='res'&&await comparte('Respaldo carpeta Grimorio.json',JSON.stringify({grimorio:1,fecha:new Date().toISOString(),orden:L}),'application/json')){LS.set('sinresp',0);verLista()}
     if(l==='rec')$('fres').click();
-    if(l==='pre'){b.disabled=true;const N=[...new Set(L.filter(x=>x.u==null).map(x=>x.n))];let k=0;for(const n of N){b.textContent=`Buscando ${++k} de ${N.length}…`;try{const o=await precios(n),r=o&&rango(o);if(o)L.forEach(x=>{if(x.n===n&&x.u==null)x.u=r?r.min:0})}catch(e){}await new Promise(f=>setTimeout(f,120))}guarda();verLista()}
+    if(l==='pre'){b.disabled=true;const N=[...new Set(L.filter(x=>x.u==null).map(x=>x.n))];let k=0;for(const n of N){b.textContent=`Buscando ${++k} de ${N.length}…`;try{const o=await precios(n),r=o&&rango(o);if(o)L.forEach(x=>{if(x.n===n&&x.u==null)x.u=r?r.min:0})}catch(e){}if(k%20===0)guarda();await new Promise(f=>setTimeout(f,120))}guarda();if(!$('lista').hidden&&modo==='ordenar'&&!$('q').value.trim()&&pend==null)verLista()}
   }
   // ---- modo ----
   function chip(){const r=$('rec');if(modo==='ordenar'){r.hidden=false;r.innerHTML=`<button data-carpeta="1">Mi colección · ${L.length} carta${L.length===1?'':'s'}</button>`}else recientes()}

@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),VERSION='1.4';
+const $=id=>document.getElementById(id),VERSION='1.5';
 let C=[],EN=null,MZ={},porNombre=new Map(),enMazo=new Map(),actual=null,desde='camara',ultimas=[];
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('grimorio.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('grimorio.'+k,JSON.stringify(v))}catch{}}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
