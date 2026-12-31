@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),VERSION='2.1';
+const $=id=>document.getElementById(id),VERSION='2.2';
 let C=[],EN=null,MZ={},porNombre=new Map(),enMazo=new Map(),actual=null,desde='camara',ultimas=[];
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('grimorio.'+k))??d}catch{return d}},set(k,v){const s=JSON.stringify(v);try{localStorage.setItem('grimorio.'+k,s);return true}catch{
   // sin espacio: los precios guardados se pueden volver a bajar, tu colección no
@@ -171,23 +171,34 @@ function zona(){
   const x=Math.max(0,ox+(b.left-r.left)/e),y=Math.max(0,oy+(b.top-my-r.top)/e);
   return [x,y,Math.min(v.videoWidth-x,b.width/e),Math.min(v.videoHeight-y,(b.height+2*my)/e)];
 }
-function acepta(p,vivo){cuadro=vivo&&Orden.modo!=='jugar'&&navigator.onLine&&p.sitio?foto1(p):null;previa=p.id;sinPrevia=0;ultimas=[p.id,...Lector.buscar(p.leido,peso).filter(x=>x!==p.id)].slice(0,8);activo=false;if(navigator.vibrate)navigator.vibrate(40);$('banda').classList.add('ve');setTimeout(()=>$('banda').classList.remove('ve'),500);const fs=C[p.id][3],E=fs.some(f=>f[1]&&Lector.norm(f[1])===p.nombre),I=fs.some(f=>Lector.norm(f[0])===p.nombre);ir(p.id,'camara',E&&!I?'es':I&&!E?'en':'')}
+function acepta(p,vivo){enJa=!!p.ja;leidoJa=p.ja?p.nombre:'';webJa=[];Lector.olvidaJa();cuadro=vivo&&Orden.modo!=='jugar'&&navigator.onLine&&p.sitio?foto1(p):null;previa=p.id;sinPrevia=0;ultimas=[p.id,...Lector.buscar(p.leido,peso).filter(x=>x!==p.id)].slice(0,8);activo=false;if(navigator.vibrate)navigator.vibrate(40);$('banda').classList.add('ve');setTimeout(()=>$('banda').classList.remove('ve'),500);const fs=C[p.id][3],E=fs.some(f=>f[1]&&Lector.norm(f[1])===p.nombre),I=fs.some(f=>Lector.norm(f[0])===p.nombre);ir(p.id,'camara',p.ja?'ja':E&&!I?'es':I&&!E?'en':'')}
+// Japonés: entra solo cuando el lector normal no reconoce nada, y se queda mientras sigas mostrando cartas japonesas
+let enJa=false,leidoJa='',webJa=[],webT=0;
+async function japon(r){
+  let p=r.mejor;if(p&&Lector.probable(p))return p;
+  if(r.fijo&&navigator.onLine&&Date.now()-webT>1200&&!webJa.some(x=>Lector.mismaJa(x,r.fijo,.85))){webT=Date.now();webJa.push(r.fijo);if(webJa.length>6)webJa.shift();
+    try{const w=await Lector.enLineaJa(r.fijo,n=>porNombre.get(n));if(w&&Lector.probable(w)){Lector.sumaJa(w.impreso,w.id);const g=LS.get('jaNom',[]);if(!g.some(x=>x[0]===w.impreso)){g.push([w.impreso,C[w.id][3][0][0]]);LS.set('jaNom',g.slice(-600))}return w}}catch(e){}}
+  return p;
+}
 async function bucle(){
   corriendo=true;
   try{
     di('Preparando el lector…');await Lector.preparar();
-    const CICLO=[[false,false],[false,true],[true,false],[false,false],[true,true]];
+    const CICLO=[[false,false],[false,true],[true,false],[false,false],[true,true]],JCIC=[[false,false],[false,true],[false,false],[true,false]];
     while(activo&&flujo){
       if(v.videoWidth){
         if(previa==null)di(sinVer>25?'¿No la reconoce? Acerca más el nombre, evita el reflejo o búscala abajo':'Pon el nombre de la carta dentro de la franja dorada');
-        const r=await Lector.leer(v,...zona(),...CICLO[gir++%5]);
-        if(!activo)break;let p=r.mejor;
+        const ja=enJa?gir%3!==2:previa==null&&sinVer>=5&&gir%2===1,ci=ja?JCIC[(gir>>1)%4]:CICLO[gir%5];gir++;
+        if(ja&&!Lector.listoJa){di('Probando en japonés…');await Lector.prepararJa();for(const [t,n] of LS.get('jaNom',[])){const i=porNombre.get(n);if(i!=null)Lector.sumaJa(t,i)}}
+        const r=await Lector.leer(v,...zona(),...ci,ja);
+        if(!activo)break;let p=ja&&previa==null?await japon(r):r.mejor;if(!activo)break;
         // la carta recién vista no se vuelve a abrir mientras siga delante de la cámara
-        if(previa!=null){if(p&&p.id===previa&&p.s>.6){sinPrevia=0;p=null;sinVer=0;di('Pon la siguiente carta')}else if(++sinPrevia>3)previa=null}
+        if(previa!=null){const misma=ja?p&&(p.id===previa||p.j&&p.j.id===previa)||r.texto.split(' | ').some(x=>Lector.mismaJa(leidoJa,x,.5)):p&&p.id===previa&&p.s>.6;
+          if(misma){sinPrevia=0;p=null;sinVer=0;di('Pon la siguiente carta')}else if(enJa&&!ja){if(!(p&&Lector.probable(p)))p=null}else{if(ja)p=null;if(++sinPrevia>(enJa?5:3)){previa=null;Lector.olvidaJa()}}}
         if(p&&Lector.probable(p)){
           if(Lector.seguro(p)||(voto&&voto.id===p.id)){acepta(p,true);break}
           voto=p;
-        }else{if(gir%5===0)voto=null;sinVer++}
+        }else{if(gir%6===0)voto=null;sinVer++}
       }
       await new Promise(f=>setTimeout(f,60));
     }

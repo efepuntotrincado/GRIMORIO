@@ -140,6 +140,7 @@ const Lector=(()=>{
     const o=[];for(const c of (await r.json()).data||[])for(const f of c.card_faces||[c]){const p=(f.printed_name||c.printed_name||'').replace(/[（(].*?[)）]/g,''),m=normJa(p);if(!m)continue;const id=quien(c.name.split(' // ')[0]);if(id==null)continue;o.push({id,p,m,s:1-dentro(m,l)/m.length-Math.max(0,l.length-m.length)*.05+Math.min(m.length,12)*.003})}
     o.sort((a,b)=>b.s-a.s);if(!o.length)return null;const z=o.find(x=>x.id!==o[0].id&&!o[0].m.includes(x.m));
     return{id:o[0].id,nombre:o[0].m,impreso:o[0].p,web:true,s:Math.min(1,o[0].s),margen:o[0].s-(z?z.s:0),leido:t,ja:true}}
+  const mismaJa=(a,b,m)=>{const x=normJa(a||''),y=normJa(b||'');if(x.length<2||y.length<2)return false;const [c,l]=x.length<=y.length?[x,y]:[y,x];return c.length>=x.length*.6&&1-dentro(c,l)/c.length>=m};
   const sumaJa=(n,id)=>{const m=normJa(n);if(!m||JN.some(x=>x[0]===m&&x[1]===id))return;const k=JN.length;JN.push([m,id,n]);for(const c of new Set(m)){let a=JG.get(c);if(!a)JG.set(c,a=[]);a.push(k)}};
   // Junta varias lecturas de la misma carta: cada una acierta letras distintas. Cuenta solo las que caen en su lugar y si el largo calza.
   let AC=new Map(),lect=0,ACt=0,UL=[];
@@ -155,7 +156,7 @@ const Lector=(()=>{
       if(!mejor)continue;let a=AC.get(k);if(!a)AC.set(k,a=Object.assign(new Uint8Array(m.length),{top:0}));if(mejor.length>a.top)a.top=mejor.length;for(const i of mejor)if(a[i]<250)a[i]++}
     const o=[];for(const [k,a] of AC){const [m,id]=JN[k];let v=0,T=0,n=0;for(let i=0;i<m.length;i++){const w=peL(m[i]);T+=w;if(a[i]){n++;v+=w*Math.min(1,.8+a[i]*.1)}}o.push({id,m,n,top:a.top,s:v/T-Math.abs(m.length-largo)*.02})}
     o.sort((a,b)=>b.s-a.s);if(!o.length)return null;const z=o.find(x=>x.id!==o[0].id),q=o[0];
-    return{id:q.id,nombre:q.m,s:Math.min(1,q.s),margen:q.s-(z?z.s:0),n:q.n,leido:t,ja:true,junta:true,firme:q.n>=3&&q.top>=Math.max(2,Math.ceil(m0(q.m)))&&(q.s>=.6&&q.s-(z?z.s:0)>=.18||q.s>=.8&&q.s-(z?z.s:0)>=.1)}}
+    return{id:q.id,nombre:q.m,s:Math.min(1,q.s),margen:q.s-(z?z.s:0),n:q.n,leido:t,ja:true,junta:true,firme:q.top>=Math.max(2,Math.ceil(m0(q.m)))&&(q.n>=4&&(q.s>=.62&&q.s-(z?z.s:0)>=.18||q.s>=.8&&q.s-(z?z.s:0)>=.12)||q.n===3&&q.s>=.85&&q.s-(z?z.s:0)>=.2)}}
   function prepararJa(){
     if(jaC)return jaC;
     return jaC=(async()=>{await preparar();
@@ -178,7 +179,7 @@ const Lector=(()=>{
   const letra=s=>s.toUpperCase().replace(/0/g,'O').replace(/1/g,'I').replace(/5/g,'S').replace(/8/g,'B').replace(/2/g,'Z');
   function calza(txts,E){ // devuelve el índice de la edición, o -1. calza.set queda con las que comparten código.
     const nums=new Set(),cods=new Set(),fuertes=[];calza.set=[];
-    for(const l of txts){const f=l.match(/^\W*([A-Za-z0-9|!]{3,4})\W+(E\s?N|E\s?[lI1]|ES|SP|S[pP]|EM)\b/);if(f)fuertes.push(letra(f[1]));
+    for(const l of txts){const f=l.match(/^\W*([A-Za-z0-9|!]{3,4})\W+(E\s?N|E\s?[lI1]|ES|SP|JP|JA|S[pP]|EM)\b/);if(f)fuertes.push(letra(f[1]));
       for(let t of l.split(/[^A-Za-z0-9|!]+/)){if(!t)continue;if(t.length>=3&&t.length<=4&&!/[a-z]/.test(t.replace(/l/g,'I')))cods.add(letra(t));const u=t.replace(/^[MRUCTLSmruct](?=[0-9OoIl|]{3,4}$)/,''),d=dig(u);if(/^\d{1,4}$/.test(d)&&/\d/.test(u))nums.add(String(+d))}}
     const R=E.map((e,i)=>{const nu=String(e[1]).replace(/\D/g,'');return {i,n:nums.has(String(+nu)),c:cods.has(letra(e[0])),k:letra(e[0]),l:nu.length}});
     if(!R.some(r=>r.c)&&fuertes.length){const K=[...new Set(R.map(r=>r.k))].filter(k=>fuertes.some(f=>f.length===k.length&&lev(f,k,1)<=1));if(K.length===1)R.forEach(r=>{r.c=r.k===K[0]})}
@@ -207,10 +208,13 @@ const Lector=(()=>{
       if(r.mejor&&(!mejor||r.mejor.s>mejor.s))mejor=r.mejor;
       if(mejor&&seguro(mejor))return mejor;
     }
+    if(mejor&&probable(mejor))return mejor;
+    try{olvidaJa();for(const sua of [false,true])for(const [a,b] of zonas){if(avisar)avisar();const r=await leer(src,0,H*a,W,H*(b-a),false,sua,true);if(r.mejor&&probable(r.mejor))return r.mejor}}catch(e){}
     return mejor;
   }
   const seguro=p=>p.web?probable(p):p.junta?p.firme:p.ja?p.nombre.length>=4&&p.s>=.92&&p.margen>.05:p.s>=.9&&p.nombre.length>=5&&p.margen>.02;
-  const probable=p=>p.web?p.nombre.replace(/ー/g,'').length>=3&&p.s>=(p.nombre.length<6?.78:.7)&&p.margen>.1:p.junta?p.firme:p.ja?p.nombre.length>1&&(p.nombre.length<4?p.s>=.95:p.s>=(p.nombre.length<6?.72:.62))&&p.margen>.08:p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
+  const kana=m=>/^[\u3041-\u30fc]+$/.test(m);
+  const probable=p=>p.web?p.nombre.replace(/ー/g,'').length>=3&&p.s>=(p.nombre.length<6?(kana(p.nombre)?.92:.78):.7)&&p.margen>.1:p.junta?p.firme:p.ja?p.nombre.length>1&&(p.nombre.length<4?p.s>=.98:p.s>=(p.nombre.length<6?(kana(p.nombre)?.9:.72):.65))&&p.margen>.08:p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
   const exacto=t=>{const n=norm(t);if(!n)return null;for(const [m,id] of N)if(m===n)return id;return null};
-  return {olvidaJa,sumaJa,enLineaJa,get listoJa(){return !!jaT},agregarJa,parecidoJa,prepararJa,norm,exacto,agregar,limpiar,buscar,parecido,preparar,leer,edicion,calza,foto,seguro,probable,get n(){return N.length}};
+  return {mismaJa,olvidaJa,sumaJa,enLineaJa,get listoJa(){return !!jaT},agregarJa,parecidoJa,prepararJa,norm,exacto,agregar,limpiar,buscar,parecido,preparar,leer,edicion,calza,foto,seguro,probable,get n(){return N.length}};
 })();
