@@ -34,15 +34,21 @@ const Explica=(()=>{
     ['Infectar',/\binfectar\b/i,'Daña a criaturas con contadores -1/-1 y a jugadores con veneno. Con 10 de veneno se pierde.'],
     ['Tóxico',/\btóxic[oa]\b/i,'Si le hace daño de combate a un jugador, además le pone esos contadores de veneno. Con 10 se pierde.'],
     ['Adivinar',/\badivina(r|s)?\b/i,'Miras esa cantidad de cartas de arriba de tu mazo y dejas cada una arriba o abajo.'],
-    ['Vigilar',/\bvigila(s|r)? \d|\bvigila(r|s)?\b(?! ?ncia)/i,'Miras esa cantidad de cartas de arriba de tu mazo y dejas cada una arriba o en el cementerio.'],
+    ['Escrutar',/\bescruta(s|r)?\b|\bvigila(s|r)? \d|\bvigila(r|s)?\b(?! ?ncia)/i,'Miras esa cantidad de cartas de arriba de tu mazo y dejas cada una arriba o en el cementerio.'],
+    ['Contador de mejora',/contador(es)? de mejora/i,'Cada uno sobre un Equipo le da +1/+0 a la criatura equipada.'],
+    ['Confabular',/\bconfabula/i,'Robas una carta y descartas una. Si la que descartaste no era tierra, la criatura recibe un contador +1/+1.'],
+    ['Explorar',/\bexplora\b/i,'Muestras la carta de arriba. Si es tierra, va a tu mano. Si no, la criatura recibe un contador +1/+1 y dejas la carta arriba o en el cementerio.'],
+    ['Ferocidad',/\bferocidad\b/i,'Solo cuenta si controlas una criatura con fuerza de 4 o más.'],
+    ['Improvisar',/\bimprovisar\b/i,'Puedes girar artefactos tuyos para ayudar a pagarla.'],
+    ['Contemplar',/\bcontempla/i,'Eliges uno de ese tipo que controles o muestras una carta de ese tipo de tu mano.'],
     ['Moler',/\bmuel(e|as|a|es)\b|\bmoler\b|\bmolid[oa]/i,'Cartas de arriba del mazo van al cementerio.'],
     ['Proliferar',/\bprolifera/i,'Eliges permanentes o jugadores con contadores y les sumas uno de cada tipo que ya tengan.'],
-    ['Hostigar',/\bhostiga/i,'Esa criatura tiene que atacar en cada combate, y a otro jugador que no seas tú si puede.'],
+    ['Incitar u hostigar',/\bhostiga|\bincita/i,'Esa criatura tiene que atacar en cada combate, y a otro jugador que no seas tú si puede.'],
     ['Luchar',/\blucha(n|r)?\b/i,'Las dos criaturas se hacen daño igual a su fuerza.'],
-    ['Reclutar',/\brecluta(s|r)?\b/i,'Robas una carta y descartas una. Si la que descartaste no era tierra, creas un Soldado Humano blanco 1/1.'],
-    ['Amasar',/\bamasa/i,'Pones esa cantidad de contadores +1/+1 en un Ejército tuyo. Si no tienes, primero creas uno 0/0.'],
-    ['Con historia',/con historia|historia perdurable/i,'Si controlas tres o más artefactos, legendarias o Sagas, tienes una historia perdurable por el resto de la partida.'],
-    ['Potenciar a Jace',/potencia a Jace/i,'Pones esa lealtad en una ficha de Jace tuya. Si no tienes, primero la creas. Esa ficha tiene -1: vigila 1, y -3: roba una carta.'],
+    ['Alistar',/\brecluta(s|r)?\b|\balistas?\b/i,'Robas una carta y descartas una. Si la que descartaste no era tierra, creas un Soldado Humano blanco 1/1.'],
+    ['Enrolar',/\bamasa|\benrolas?\b/i,'Pones esa cantidad de contadores +1/+1 en un Ejército tuyo. Si no tienes, primero creas uno 0/0.'],
+    ['Historiado',/historiad[oa]|historia sempiterna/i,'Si controlas tres o más artefactos, legendarias o Sagas, tienes una historia sempiterna por el resto de la partida.'],
+    ['Empoderar a Jace',/empodera a Jace/i,'Pones esa lealtad en una ficha de Jace tuya. Si no tienes, primero la creas. Esa ficha tiene -1: escruta 1, y -3: roba una carta.'],
     ['Contador de aturdimiento',/contador(es)? de aturdimiento/i,'La próxima vez que se fuera a enderezar, en vez de eso pierde un contador.'],
     ['Monarca',/\bmonarca\b/i,'Al terminar su turno, el monarca roba una carta. Si te hacen daño de combate, ese jugador pasa a serlo.'],
     ['Tesoro',/\btesoros?\b/i,'Artefacto que giras y sacrificas para agregar un maná de cualquier color.'],
@@ -79,7 +85,7 @@ const Explica=(()=>{
       .replace(/hace a ([^.]*?) una cantidad de daño igual a/g,'le hace daño a $1 igual a').replace(/una cantidad de vidas igual a/g,'tantas vidas como')
       .replace(/([Aa])l comienzo de tu mantenimiento/g,'$1l empezar tu turno, antes de robar').replace(/([Aa])l comienzo de tu paso final/g,'$1l terminar tu turno').replace(/([Aa])l comienzo del próximo paso final/g,'$1l próximo final de turno').replace(/([Aa])l comienzo de cada paso final/g,'$1l terminar cada turno').replace(/([Aa])l comienzo del combate en tu turno/g,'$1l empezar tu combate')
       .replace(/([Ss])iempre que/g,(m,l)=>(l==='S'?'C':'c')+'ada vez que')
-      .replace(/,? donde X es/g,'. X es').replace(/Activa esta habilidad solo como un conjuro\.?/g,'Solo en tu turno, en fase principal.').replace(/\boponentes\b/g,'rivales').replace(/\boponente\b/g,'rival')
+      .replace(/,? donde X es/g,'. X es').replace(/Activa (esta habilidad|esto) solo como un conjuro\.?/g,'Solo en tu turno, en fase principal.').replace(/\boponentes\b/g,'rivales').replace(/\boponente\b/g,'rival')
       .replace(/un rival que elijas pierde/g,'un rival que elijas pierde');
   }
   const VERBO=/\b(entren?|muera[ns]?|ataques?|ataquen|bloqueen?|robes?|roben|lances?|juegues?|haga[ns]?|ganes?|ganen|pierda[ns]?|descartes?|sacrifiques?|gire[ns]?|deje[ns]?|ponga[ns]?|vaya[ns]?|sea[ns]?|reciba[ns]?|actives?|busques?|se convierta[ns]?|cree[ns]?|exilies?|explore|cause[ns]?|equipe[ns]?|comienzo|final|regrese[ns]?|transforme|endereces?|enderece[ns]?|elija[ns]?|abandone|quede|resuelva|copies?|tengas?|cicles?|muelas?|muela[ns]?|prolifere[ns]?|vigiles?|adivines?)\b/i;
@@ -101,7 +107,7 @@ const Explica=(()=>{
       if(m=l.match(/^\[?([+\-−–]?(?:\d+|X))\]?: ?(.+)$/)){B.push({t:'tu',tag:'Lealtad '+m[1].replace(/[−–]/,'-'),ef:simple(m[2]),nota:'Una sola habilidad de lealtad por turno, en tu fase principal.'});continue}
       if(/^[•*]/.test(l)){const u=B[B.length-1];const x=simple(l.replace(/^[•*]\s*/,''));if(u&&u.op)u.op.push(x);else if(u&&/elige|elegid/i.test(u.ef))u.op=[x];else B.push({t:hechizo?'ya':'fijo',tag:'Opción',ef:x});continue}
       if(l.length<70&&!/\{T\}:/.test(l)&&l.replace(/\.$/,'').split(/, | y /).every(p=>p.length<34&&K.some(k=>{const x=p.trim().match(k[1]);return x&&x.index===0}))&&!/ (que|cada|una|la) /.test(l)){B.push({t:'hab',tag:'Habilidades',ef:l.replace(/\.$/,'')});continue}
-      let pre='',r=l;if((m=l.match(/^([A-ZÁÉÍÓÚÑ][a-záéíóúñ ]{2,28}) [—–] (.+)$/))){pre=m[1];r=m[2]}
+      let pre='',r=l;if((m=l.match(/^([A-ZÁÉÍÓÚÑ][a-záéíóúñ ]{2,28}) [—–-] (.+)$/))){pre=m[1];r=m[2]}
       const q=r.search(/["“]/),c=r.indexOf(': ');
       if(c>0&&(q<0||c<q)&&/\{|sacrifi|descart|pag|exili|gir|remo?v|quit/i.test(r.slice(0,c))&&c<130){
         const cos=r.slice(0,c),ef=r.slice(c+2),soloC=/Activa esta habilidad solo como un conjuro|como un conjuro|solo durante tu turno/i.test(ef),mana=/^(Agrega|Agregas|Add)/i.test(ef);

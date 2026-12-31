@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id),VERSION='1.0';
+const $=id=>document.getElementById(id),VERSION='1.1';
 let C=[],EN=null,MZ={},porNombre=new Map(),enMazo=new Map(),actual=null,desde='camara',ultimas=[];
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('grimorio.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('grimorio.'+k,JSON.stringify(v))}catch{}}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -24,15 +24,20 @@ const peso=i=>C[i][1]+(enMazo.has(i)?35:0);
 const DB={abrir(){return new Promise((ok,no)=>{const r=indexedDB.open('grimorio-movil',1);r.onupgradeneeded=()=>r.result.createObjectStore('es');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})},
   async todo(){const d=await this.abrir();return new Promise((ok,no)=>{const s=d.transaction('es').objectStore('es'),k=s.getAllKeys(),v=s.getAll();v.onsuccess=()=>ok(k.result.map((x,i)=>[x,v.result[i]]));v.onerror=()=>no(v.error)})},
   async poner(L){const d=await this.abrir();return new Promise((ok,no)=>{const t=d.transaction('es','readwrite');for(const [k,v] of L)t.objectStore('es').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)})}};
-function deScryfall(j){ // carta impresa en español → [nombre inglés, caras]
-  const fs=j.card_faces&&j.card_faces.length?j.card_faces:[j];
-  if(!fs.every(f=>f.printed_name||f.printed_text))return null;
-  const mc=m=>(m||'').replace(/\}\{/g,' ').replace(/[{}]/g,'');
-  return [fs[0].name,fs.map(f=>[f.name,f.printed_name&&f.printed_name!==f.name?f.printed_name:'',f.printed_type_line||f.type_line||j.printed_type_line||'',mc(f.mana_cost),f.power!=null?f.power+'/'+f.toughness:f.loyalty||f.defense||'',f.printed_text||''])];
+const limpio=t=>t.replace(/^\* /gm,'• ').replace(/ a tu reserva de maná/g,'').replace(/−/g,'-').replace(/^((?:[IVX]+)(?:, ?[IVX]+)*|[A-ZÁÉÍÓÚÑ][a-záéíóúñ ]{2,28}) - /gm,'$1 — ');
+function deScryfall(j){ // carta impresa en español → [nombre inglés, caras]. null = esa cara no trae texto en español
+  const fs=j.card_faces&&j.card_faces.length?j.card_faces:[j];if(!fs.some(f=>f.printed_name||f.printed_text))return null;
+  const mc=m=>(m||'').replace(/\}\{/g,' ').replace(/[{}]/g,'').replace(/([WUBRG2C])\/([WUBRGP])/g,'$1$2');
+  return [fs[0].name,fs.map(f=>[f.name,f.printed_name||null,f.printed_type_line||null,mc(f.mana_cost),f.power!=null?f.power+'/'+f.toughness:f.loyalty||f.defense||'',f.printed_text!=null?limpio(f.printed_text):f.oracle_text?null:'',f.type_line||'',f.oracle_text||''])];
 }
+const TIPO=[['Creature','Criatura'],['Artifact','Artefacto'],['Enchantment','Encantamiento'],['Instant','Instantáneo'],['Sorcery','Conjuro'],['Land','Tierra'],['Battle','Batalla'],['Kindred','Tribal'],['Legendary',''],['Basic','']];
+const tipoEs=t=>{const [a,b]=t.split(' — ');let s=a;for(const [x,y] of TIPO)s=s.replace(x,y);s=s.replace(/\s+/g,' ').trim();if(/Legendary/.test(a))s+=/^(Criatura|Tierra|Batalla)/.test(s)?' legendaria':' legendario';return b?s+' — '+b:s};
 function poner(n,caras){
-  const i=porNombre.has(n)?porNombre.get(n):C.findIndex(c=>c[3][0][0]===n);
-  if(i>=0){if(C[i][0]!==0||!C[i][3][0][1])C[i]=[0,C[i][1],C[i][2],caras]}else C.push([0,1,'',caras]);
+  const i=porNombre.has(n)?porNombre.get(n):-1,v=i>=0?C[i]:null;if(v&&v[0]===0&&v[3][0][1])return;
+  let falta=false;
+  const N=caras.map((f,k)=>{const o=v&&(v[3].find(x=>x[0]===f[0])||(v[3].length===caras.length&&v[3][k]));if(f[5]==null)falta=true;
+    return [f[0],f[1]&&f[1]!==f[0]?f[1]:o?o[1]:'',f[2]||(o?o[2]:tipoEs(f[6])),o?o[3]:f[3],o?o[4]:f[4],f[5]!=null?f[5]:o?o[5]:f[7]]});
+  const c=[falta?(v&&v[0]===2?2:4):0,v?v[1]:1,v?v[2]:'',N];if(v)C[i]=c;else{C.push(c);porNombre.set(n,C.length-1)}
 }
 async function aplicarNuevas(){
   try{const L=await DB.todo();if(!L.length)return;const m=new Map(C.map((c,i)=>[c[3][0][0],i]));porNombre=m;for(const [n,c] of L)poner(n,c)}catch(e){}
@@ -54,7 +59,7 @@ async function oficial(i){ // busca la impresión en español de una carta puntu
   const r=await fetch('https://api.scryfall.com/cards/search?unique=cards&q='+encodeURIComponent(`!"${n}" lang:es`),{headers:{Accept:'application/json'}});
   if(r.status===404)return false;if(!r.ok)throw Error('red');
   const j=await r.json(),x=(j.data||[]).map(deScryfall).filter(Boolean).find(x=>x[0]===n);if(!x)return false;
-  await DB.poner([x]).catch(()=>{});C[i]=[0,C[i][1],C[i][2],x[1]];for(const f of x[1])if(f[1])Lector.agregar(f[1],i);return true;
+  await DB.poner([x]).catch(()=>{});poner(n,x[1]);for(const f of x[1])if(f[1])Lector.agregar(f[1],i);return true;
 }
 const TR=LS.get('tr',{});
 async function maquina(linea){ // último recurso: traductor automático en línea
@@ -90,7 +95,7 @@ function caraHTML(f,j){
 }
 function pintar(i,estado){
   const c=C[i],m=enMazo.get(i);
-  const av=estado||(c[0]===1?'Traducción de Grimorio, no el texto oficial. Con internet se reemplaza sola si existe la impresa en español.':c[0]===2?'A esta carta le falta parte del texto en español.':c[0]===3?'Parte de este texto lo tradujo un traductor automático. Si algo suena raro, compáralo con el inglés.':'');
+  const av=estado||(c[0]===1?'Traducción de Grimorio, no el texto oficial. Con internet se reemplaza sola si existe la impresa en español.':c[0]===2?'A esta carta le falta parte del texto en español.':c[0]===4?'La segunda parte de esta carta es traducción de Grimorio, no el texto oficial.':c[0]===3?'Parte de este texto lo tradujo un traductor automático. Si algo suena raro, compáralo con el inglés.':'');
   $('ficha').innerHTML=c[3].map((f,j)=>caraHTML(f,j)).join('')+(av?`<p class="av">${esc(av)}</p>`:'')+(m?`<p class="av">Está en tu mazo: ${esc(m.join(', '))}.</p>`:'')+
   `<details><summary>Texto completo</summary><p>${c[3].map(f=>con(f[5])).join('\n\n')}</p></details><details id="ding"><summary>Texto en inglés</summary><p lang="en"></p></details><details id="dimg"><summary>Ver la carta</summary></details>`;
   $('ding').ontoggle=async()=>{try{EN=EN||await fetch('ingles.json').then(r=>r.json());$('ding').querySelector('p').innerHTML=con((EN[i]||['Sin texto en inglés guardado.']).join('\n\n'))}catch{$('ding').querySelector('p').textContent='No se pudo abrir.'}};

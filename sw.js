@@ -1,5 +1,5 @@
 // Grimorio de bolsillo: todo queda guardado para usarlo sin señal.
-const V='grimorio-movil-1';
+const V='grimorio-movil-2';
 const BASE=['./','index.html','app.js','lector.js','explica.js','manifest.webmanifest','icono-180.png','icono-192.png','cartas.json','mazos.json'];
 const PESADOS=['ocr/tesseract.min.js','ocr/worker.min.js','ocr/tesseract-core-simd-lstm.wasm.js','ocr/spa.traineddata.gz','ingles.json'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll([...BASE,...PESADOS].map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
