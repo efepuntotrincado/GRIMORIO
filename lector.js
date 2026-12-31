@@ -97,7 +97,7 @@ const Lector=(()=>{
     return sal;
   }
   // 2) Endereza ese renglón y lo deja listo para leer.
-  function franja(src,x,y,r,inv){
+  function franja(src,x,y,r,inv,ja){
     const an=Math.atan(r.m),z=46/(r.cap*r.e),W=Math.round((r.x1-r.x0)*r.e*z),H=92;
     L2.width=Math.max(60,Math.min(2200,W+24));L2.height=H;const c=L2.getContext('2d',{willReadFrequently:true});c.fillStyle='#888';c.fillRect(0,0,L2.width,H);c.imageSmoothingQuality='high';
     c.save();c.translate(12,68);c.rotate(-an);c.scale(z,z);
@@ -107,13 +107,35 @@ const Lector=(()=>{
     const T=L2.width*51;let a=0,b=255,s=0;for(;a<255&&(s+=hi[a])<T*.04;a++);s=0;for(;b>0&&(s+=hi[b])<T*.25;b--);if(inv){s=0;b=255;for(;b>0&&(s+=hi[b])<T*.04;b--);s=0;a=0;for(;a<255&&(s+=hi[a])<T*.25;a++);}
     const k=255/Math.max(24,b-a);
     for(let i=0;i<d.length;i+=4){let v=Math.max(0,Math.min(255,(d[i]-a)*k));if(inv)v=255-v;d[i]=d[i+1]=d[i+2]=v}
+    if(ja)for(let i=0;i<L2.width*15*4;i++)if(i%4<3)d[i]=255; // tapa la lectura chica que va sobre los kanjis
     c.putImageData(im,0,0);return L2;
   }
-  async function leer(src,x,y,w,h,inv,sua){
-    const t=await preparar();let mejor=null;const L=[];
+  // --- Japonés: otro modelo y otra comparación, porque no hay espacios ni letras latinas ---
+  const IG={'一':'ー','-':'ー','—':'ー','―':'ー','‐':'ー','−':'ー','～':'ー','二':'ニ','力':'カ','口':'ロ','夕':'タ','卜':'ト','工':'エ','八':'ハ','へ':'ヘ','べ':'ベ','ぺ':'ペ','り':'リ','ァ':'ア','ィ':'イ','ゥ':'ウ','ェ':'エ','ォ':'オ','ッ':'ツ','ャ':'ヤ','ュ':'ユ','ョ':'ヨ','っ':'つ','ゃ':'や','ゅ':'ゆ','ょ':'よ','ぁ':'あ','ぃ':'い','ぅ':'う','ぇ':'え','ぉ':'お'};
+  const normJa=t=>[...t.normalize('NFKC')].map(c=>IG[c]||c).join('').replace(/[^\u3041-\u3096\u30a1-\u30fa\u30fc\u3400-\u9fff々0-9A-Za-z]/g,'');
+  let JN=[],JG=new Map(),jaT=null,jaC=null;
+  function agregarJa(L){JN=[];JG=new Map();for(const [n,id] of L){const m=normJa(n);if(!m)continue;const k=JN.length;JN.push([m,id,n]);const v=new Set(m);for(const c of v){let a=JG.get(c);if(!a)JG.set(c,a=[]);a.push(k)}}}
+  function dentro(n,l){ // errores mínimos para encontrar el nombre dentro de lo leído
+    let p=new Uint8Array(l.length+1),q=new Uint8Array(l.length+1);
+    for(let i=1;i<=n.length;i++){q[0]=i;for(let j=1;j<=l.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(n[i-1]===l[j-1]?0:1));[p,q]=[q,p]}
+    return Math.min(...p)}
+  function parecidoJa(t){
+    const l=normJa(t);if(l.length<2)return null;const c=new Map();
+    for(const x of new Set(l)){const a=JG.get(x);if(!a)continue;const w=1/Math.log2(3+a.length);for(const k of a)c.set(k,(c.get(k)||0)+w)}
+    const o=[...c].map(([k,v])=>[k,v/Math.sqrt(JN[k][0].length+2)]).sort((a,b)=>b[1]-a[1]).slice(0,120).map(([k])=>{const [m,id]=JN[k];return{id,m,s:1-dentro(m,l)/m.length-Math.max(0,l.length-m.length)*.05+Math.min(m.length,12)*.003}}).sort((a,b)=>b.s-a.s);
+    if(!o.length)return null;const z=o.find(x=>x.id!==o[0].id);
+    return{id:o[0].id,nombre:o[0].m,s:Math.min(1,o[0].s),margen:o[0].s-(z?z.s:0),leido:t.trim(),ja:true}}
+  function prepararJa(){
+    if(jaC)return jaC;
+    return jaC=(async()=>{await preparar();
+      if(!JN.length)agregarJa(await (await fetch('japones.json')).json());
+      const b=new URL('ocr/',location.href).href,w=await Tesseract.createWorker('jpn',1,{workerPath:b+'worker.min.js',corePath:b,langPath:b,workerBlobURL:false,gzip:true,cacheMethod:'none'});
+      await w.setParameters({tessedit_pageseg_mode:'7',user_defined_dpi:'200'});return jaT=w})().catch(e=>{jaC=null;throw e})}
+  async function leer(src,x,y,w,h,inv,sua,ja){
+    const t=ja?await prepararJa():await preparar();let mejor=null;const L=[];
     for(const r of renglones(src,x,y,w,h,inv,sua)){
-      const q=await t.recognize(franja(src,x,y,r,inv),{},{text:true,blocks:false});const l=q.data.text.replace(/\n/g,' ').trim();if(l.length<3)continue;L.push(l);
-      const p=parecido(l);if(p&&(!mejor||p.s>mejor.s)){mejor=p;p.sitio={x:x+r.x0*r.e,y:y+(r.by+(r.x0-r.bx)*r.m)*r.e,m:r.m,cap:r.cap*r.e}}if(mejor&&seguro(mejor))break;
+      const q=await t.recognize(franja(src,x,y,r,inv,ja),{},{text:true,blocks:false});const l=q.data.text.replace(/\n/g,' ').trim();if(l.length<(ja?2:3))continue;L.push(l);
+      const p=ja?parecidoJa(l):parecido(l);if(p&&(!mejor||p.s>mejor.s)){mejor=p;p.sitio={x:x+r.x0*r.e,y:y+(r.by+(r.x0-r.bx)*r.m)*r.e,m:r.m,cap:r.cap*r.e}}if(mejor&&seguro(mejor))break;
     }
     return {mejor,texto:L.join(' | ')};
   }
@@ -153,8 +175,8 @@ const Lector=(()=>{
     }
     return mejor;
   }
-  const seguro=p=>p.s>=.9&&p.nombre.length>=5&&p.margen>.02;
-  const probable=p=>p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
+  const seguro=p=>p.ja?p.nombre.length>=4&&p.s>=.92&&p.margen>.05:p.s>=.9&&p.nombre.length>=5&&p.margen>.02;
+  const probable=p=>p.ja?(p.nombre.length<4?p.s>=.95:p.s>=(p.nombre.length<6?.72:.62))&&p.margen>.08:p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
   const exacto=t=>{const n=norm(t);if(!n)return null;for(const [m,id] of N)if(m===n)return id;return null};
-  return {norm,exacto,agregar,limpiar,buscar,parecido,preparar,leer,edicion,calza,foto,seguro,probable,get n(){return N.length}};
+  return {agregarJa,parecidoJa,prepararJa,norm,exacto,agregar,limpiar,buscar,parecido,preparar,leer,edicion,calza,foto,seguro,probable,get n(){return N.length}};
 })();
