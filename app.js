@@ -1,6 +1,8 @@
-const $=id=>document.getElementById(id),VERSION='1.5';
+const $=id=>document.getElementById(id),VERSION='2.0';
 let C=[],EN=null,MZ={},porNombre=new Map(),enMazo=new Map(),actual=null,desde='camara',ultimas=[];
-const LS={get(k,d){try{return JSON.parse(localStorage.getItem('grimorio.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('grimorio.'+k,JSON.stringify(v))}catch{}}};
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem('grimorio.'+k))??d}catch{return d}},set(k,v){const s=JSON.stringify(v);try{localStorage.setItem('grimorio.'+k,s);return true}catch{
+  // sin espacio: los precios guardados se pueden volver a bajar, tu colección no
+  try{localStorage.removeItem('grimorio.precios');localStorage.removeItem('grimorio.tr');localStorage.setItem('grimorio.'+k,s);return true}catch{return false}}}};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pip=x=>{const t=x.toUpperCase();if(t==='T')return'<span class="m mT" title="Girar">Girar</span>';if(t==='Q')return'<span class="m mT">Enderezar</span>';
   const c=/^[WUBRG]$/.test(t)?' m'+t:'';return`<span class="m${c}">${esc(t)}</span>`};
@@ -11,11 +13,15 @@ const nom=c=>c[3][0][1]||c[3][0][0];
 // ---------- datos ----------
 async function cargar(){
   const [a,b]=await Promise.all([fetch('cartas.json').then(r=>r.json()),fetch('mazos.json').then(r=>r.json())]);
-  C=a;MZ=b;await aplicarNuevas();indexar();
+  C=a;MZ0=b;aplicarMazos();await aplicarNuevas();indexar();
 }
 function indexar(){
-  Lector.limpiar();porNombre.clear();enMazo.clear();
+  Lector.limpiar();porNombre.clear();
   C.forEach((c,i)=>{porNombre.set(c[3][0][0],i);for(const f of c[3]){Lector.agregar(f[0],i);if(f[1])Lector.agregar(f[1],i)}});
+  indexarMazos();
+}
+function indexarMazos(){
+  enMazo.clear();coloresMazos();
   for(const [m,l] of Object.entries(MZ))for(const n of l){const i=porNombre.get(n);if(i!=null)enMazo.set(i,(enMazo.get(i)||[]).concat(m))}
 }
 const peso=i=>C[i][1]+(enMazo.has(i)?35:0);
@@ -97,13 +103,14 @@ function pintar(i,estado){
   const c=C[i],m=enMazo.get(i);
   const av=estado||(c[0]===1?'Traducción de Grimorio, no el texto oficial. Con internet se reemplaza sola si existe la impresa en español.':c[0]===2?'A esta carta le falta parte del texto en español.':c[0]===4?'La segunda parte de esta carta es traducción de Grimorio, no el texto oficial.':c[0]===3?'Parte de este texto lo tradujo un traductor automático. Si algo suena raro, compáralo con el inglés.':'');
   $('ficha').innerHTML=c[3].map((f,j)=>caraHTML(f,j)).join('')+(av?`<p class="av">${esc(av)}</p>`:'')+(m?`<p class="av">Está en tu mazo: ${esc(m.join(', '))}.</p>`:'')+
-  `<details><summary>Texto completo</summary><p>${c[3].map(f=>con(f[5])).join('\n\n')}</p></details><details id="ding"><summary>Texto en inglés</summary><p lang="en"></p></details><details id="dimg"><summary>Ver la carta</summary></details>`;
+  `<details><summary>Texto completo</summary><p>${c[3].map(f=>con(f[5])).join('\n\n')}</p></details><details id="ding"><summary>Texto en inglés</summary><p lang="en"></p></details><details id="dacl"><summary>Aclaraciones oficiales</summary><div></div></details><details id="dimg"><summary>Ver la carta</summary></details>`;
+  $('dacl').ontoggle=()=>{const d=$('dacl').querySelector('div');if($('dacl').open&&!d.querySelector('.ac'))aclara(i,d)};
   $('ding').ontoggle=async()=>{try{EN=EN||await fetch('ingles.json').then(r=>r.json());$('ding').querySelector('p').innerHTML=con((EN[i]||['Sin texto en inglés guardado.']).join('\n\n'))}catch{$('ding').querySelector('p').textContent='No se pudo abrir.'}};
   $('dimg').ontoggle=()=>{const d=$('dimg');if(!d.open||d.querySelector('img'))return;const im=new Image();im.alt=c[3][0][0];im.onerror=()=>{im.replaceWith(Object.assign(document.createElement('p'),{textContent:'La imagen necesita internet.'}))};im.src='https://api.scryfall.com/cards/named?format=image&version=normal&exact='+encodeURIComponent(c[3][0][0]);d.append(im)};
 }
 let turno=0;
 async function abrir(i,origen){
-  actual=i;desde=origen;const t=++turno;pintar(i);$('ficha').hidden=$('barra').hidden=false;$('ficha').scrollTop=0;document.activeElement&&document.activeElement.blur();
+  actual=i;desde=origen;const t=++turno;pintar(i);$('ficha').hidden=$('barra').hidden=false;$('ficha').scrollTop=0;despierta(true);document.activeElement&&document.activeElement.blur();
   $('otra').textContent=origen==='camara'?'Escanear otra':'Volver';$('noes').hidden=origen!=='camara'||ultimas.length<2;
   const r=LS.get('rec',[]).filter(x=>x!==C[i][3][0][0]);r.unshift(C[i][3][0][0]);LS.set('rec',r.slice(0,15));Orden.chip();
   if((C[i][0]===1||C[i][0]===2)&&navigator.onLine){
@@ -114,25 +121,23 @@ async function abrir(i,origen){
     if(t===turno)pintar(i);
   }
 }
-function cerrar(){turno++;actual=null;$('ficha').hidden=$('barra').hidden=true;if(Orden.pend!=null){actual=Orden.pend;return}if(desde==='camara'){vista(false);seguir()}}
+function cerrar(){turno++;despierta(false);actual=null;$('ficha').hidden=$('barra').hidden=true;if(Orden.pend!=null){actual=Orden.pend;return}if(desde==='camara'){vista(false);seguir()}}
 $('otra').onclick=()=>history.back();
 $('noes').onclick=()=>{const u=ultimas.slice();turno++;actual=null;$('ficha').hidden=$('barra').hidden=true;vista(true);lista('¿Cuál de estas es?',u.filter((x,k)=>k),'lista')};
-addEventListener('popstate',()=>{if(actual!=null)cerrar()});
+addEventListener('popstate',()=>{if(actual!=null&&!$('ficha').hidden)cerrar()});
 const ir=(i,o,idi)=>{if(Orden.modo!=='jugar'){Orden.idioma=idi||'';Orden.abre(i,o);return}history.pushState({c:1},'');abrir(i,o)};
 
 // ---------- buscador ----------
-function item(i){const c=C[i],f=c[3][0];return `<button class="it" data-i="${i}"><span><b>${esc(nom(c))}</b><small>${f[1]?esc(f[0])+' · ':''}${esc(f[2])}</small></span><span>${costo(f[3])}</span></button>`}
+function item(i){const c=C[i],f=c[3][0],q=Orden.modo==='jugar'?0:Orden.copias(f[0]).length;return `<button class="it" data-i="${i}"><span><b>${esc(nom(c))}${q?` <em>×${q}</em>`:''}</b><small>${f[1]?esc(f[0])+' · ':''}${esc(f[2])}</small></span><span>${costo(f[3])}</span></button>`}
 function lista(t,ids){$('lista').innerHTML=`<h2>${esc(t)}</h2>`+(ids.length?ids.map(item).join(''):'<p>No encontré esa carta. Prueba con una parte del nombre, en español o en inglés.</p>');$('lista').scrollTop=0}
-function inicioLista(){$('lista').innerHTML='<h2>Mis mazos</h2><div class="mazos">'+Object.keys(MZ).map(m=>`<button class="btn2" data-m="${esc(m)}">${esc(m)}</button>`).join('')+'</div><h2>Últimas cartas</h2>'+LS.get('rec',[]).map(n=>porNombre.get(n)).filter(x=>x!=null).map(item).join('')+`<h2>Cartas nuevas</h2><p style="margin:4px 0 10px;color:var(--luz2)">Con internet, Grimorio baja los textos oficiales en español de los sets recientes.</p><button class="btn2" id="bact">Actualizar ahora</button>`;
-  $('bact').onclick=async()=>{const b=$('bact');b.disabled=true;b.textContent='Actualizando…';try{const n=await actualizar(true);b.textContent=n<0?'Sin internet':`Listo: ${n} cartas`}catch(e){b.textContent='No se pudo. Toca para reintentar'}b.disabled=false}}
 function vista(l){$('lista').hidden=$('volver').hidden=!l;$('cam').hidden=$('bfoto').hidden=l;if(l)pausar();else if(actual==null){$('q').value='';seguir()}}
-let tq;$('q').oninput=()=>{clearTimeout(tq);tq=setTimeout(()=>{const v=$('q').value.trim();vista(true);v?lista('Resultados',Lector.buscar(v,peso)):Orden.inicio()},90)};
-$('q').onfocus=()=>{vista(true);if(!$('q').value.trim())Orden.inicio()};
+let tq;$('q').oninput=()=>{clearTimeout(tq);tq=setTimeout(()=>{const v=$('q').value.trim();tope=60;vista(true);buscarLista()},110)};
+$('q').onfocus=()=>{if($('lista').hidden){tope=60;vista(true);buscarLista()}};$('bfil').onclick=()=>{$('q').blur();abreFiltros()};$('velo').onclick=()=>cierraPanel();
 $('q').onkeydown=e=>{if(e.key==='Enter'){const b=$('lista').querySelector('.it');if(b)b.click()}};
 $('volver').onclick=()=>{$('q').blur();vista(false)};
-$('lista').onclick=e=>{const o=e.target.closest('[data-o],[data-l]');if(o){if(o.dataset.l)Orden.accion(o.dataset.l,o);else if(o.dataset.o)Orden.abre(+o.dataset.o,'orden');return}const b=e.target.closest('[data-i],[data-m]');if(!b)return;if(b.dataset.m)return lista(b.dataset.m,MZ[b.dataset.m].map(n=>porNombre.get(n)).filter(x=>x!=null).sort((a,b)=>nom(C[a]).localeCompare(nom(C[b]),'es')));ir(+b.dataset.i,'lista')};
-function recientes(){const r=LS.get('rec',[]).map(n=>porNombre.get(n)).filter(x=>x!=null).slice(0,8);$('rec').innerHTML=r.map(i=>`<button data-i="${i}">${esc(nom(C[i]))}</button>`).join('');$('rec').hidden=!r.length}
-$('rec').onclick=e=>{if(e.target.closest('[data-carpeta]')){$('q').value='';vista(true);Orden.verLista();return}const b=e.target.closest('[data-i]');if(b)ir(+b.dataset.i,$('lista').hidden?'camara':'lista')};
+$('lista').onclick=e=>{if(clicExtra(e))return;const o=e.target.closest('[data-o],[data-l]');if(o){if(o.dataset.l)Orden.accion(o.dataset.l,o);else if(o.dataset.o)Orden.abre(+o.dataset.o,'orden');return}const b=e.target.closest('[data-i]');if(!b)return;ir(+b.dataset.i,'lista')};
+function recientes(){const r=LS.get('rec',[]).map(n=>porNombre.get(n)).filter(x=>x!=null).slice(0,8);$('rec').innerHTML=(Orden.modo==='jugar'?'<button data-mesa="1" class="oro">Contador de vidas</button>':'')+r.map(i=>`<button data-i="${i}">${esc(nom(C[i]))}</button>`).join('');$('rec').hidden=Orden.modo!=='jugar'&&!r.length}
+$('rec').onclick=e=>{if(e.target.closest('[data-mesa]'))return Mesa.abre();if(e.target.closest('[data-rap]'))return Orden.eligeRapido();if(e.target.closest('[data-carpeta]')){$('q').value='';vista(true);Orden.verLista();return}const b=e.target.closest('[data-i]');if(b)ir(+b.dataset.i,$('lista').hidden?'camara':'lista')};
 
 // ---------- cámara ----------
 const v=$('video');let flujo=null,activo=false,corriendo=false,voto=null,gir=0,sinVer=0,previa=null,sinPrevia=0;
@@ -153,9 +158,12 @@ $('activar').onclick=()=>seguir();
 $('linterna').onclick=()=>{const b=$('linterna'),on=!b.classList.contains('on');flujo.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]}).then(()=>b.classList.toggle('on',on)).catch(()=>{})};
 function pausar(){activo=false}
 async function seguir(){
-  if(actual!=null||!$('lista').hidden||document.hidden||!C.length)return;
+  if(actual!=null||!$('lista').hidden||!$('mesa').hidden||!$('panel').hidden||document.hidden||!C.length)return;
   activo=true;voto=null;sinVer=0;if(!await encender())return;if(!corriendo)bucle();
 }
+// Guarda el cuadro donde se leyó el nombre: de ahí sale después la edición, que está abajo a la izquierda
+function foto1(p){try{const r=v.getBoundingClientRect(),m=$('marco').getBoundingClientRect(),e=Math.max(r.width/v.videoWidth,r.height/v.videoHeight),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d',{willReadFrequently:true}).drawImage(v,0,0);return{c,ancho:m.width/e*.95,sitio:p.sitio}}catch(e){return null}}
+let cuadro=null;
 // Zona del video que cae bajo la franja dorada (con un margen, porque la mano se mueve)
 function zona(){
   const r=v.getBoundingClientRect(),b=$('banda').getBoundingClientRect(),e=Math.max(r.width/v.videoWidth,r.height/v.videoHeight);
@@ -163,22 +171,23 @@ function zona(){
   const x=Math.max(0,ox+(b.left-r.left)/e),y=Math.max(0,oy+(b.top-my-r.top)/e);
   return [x,y,Math.min(v.videoWidth-x,b.width/e),Math.min(v.videoHeight-y,(b.height+2*my)/e)];
 }
-function acepta(p){previa=p.id;sinPrevia=0;ultimas=[p.id,...Lector.buscar(p.leido,peso).filter(x=>x!==p.id)].slice(0,8);activo=false;if(navigator.vibrate)navigator.vibrate(40);$('banda').classList.add('ve');setTimeout(()=>$('banda').classList.remove('ve'),500);const fs=C[p.id][3],E=fs.some(f=>f[1]&&Lector.norm(f[1])===p.nombre),I=fs.some(f=>Lector.norm(f[0])===p.nombre);ir(p.id,'camara',E&&!I?'es':I&&!E?'en':'')}
+function acepta(p,vivo){cuadro=vivo&&Orden.modo!=='jugar'&&navigator.onLine&&p.sitio?foto1(p):null;previa=p.id;sinPrevia=0;ultimas=[p.id,...Lector.buscar(p.leido,peso).filter(x=>x!==p.id)].slice(0,8);activo=false;if(navigator.vibrate)navigator.vibrate(40);$('banda').classList.add('ve');setTimeout(()=>$('banda').classList.remove('ve'),500);const fs=C[p.id][3],E=fs.some(f=>f[1]&&Lector.norm(f[1])===p.nombre),I=fs.some(f=>Lector.norm(f[0])===p.nombre);ir(p.id,'camara',E&&!I?'es':I&&!E?'en':'')}
 async function bucle(){
   corriendo=true;
   try{
     di('Preparando el lector…');await Lector.preparar();
+    const CICLO=[[false,false],[false,true],[true,false],[false,false],[true,true]];
     while(activo&&flujo){
       if(v.videoWidth){
         if(previa==null)di(sinVer>25?'¿No la reconoce? Acerca más el nombre, evita el reflejo o búscala abajo':'Pon el nombre de la carta dentro de la franja dorada');
-        const r=await Lector.leer(v,...zona(),gir++%3===2);
+        const r=await Lector.leer(v,...zona(),...CICLO[gir++%5]);
         if(!activo)break;let p=r.mejor;
         // la carta recién vista no se vuelve a abrir mientras siga delante de la cámara
         if(previa!=null){if(p&&p.id===previa&&p.s>.6){sinPrevia=0;p=null;sinVer=0;di('Pon la siguiente carta')}else if(++sinPrevia>3)previa=null}
         if(p&&Lector.probable(p)){
-          if(Lector.seguro(p)||(voto&&voto.id===p.id)){acepta(p);break}
+          if(Lector.seguro(p)||(voto&&voto.id===p.id)){acepta(p,true);break}
           voto=p;
-        }else{if(gir%3===0)voto=null;sinVer++}
+        }else{if(gir%5===0)voto=null;sinVer++}
       }
       await new Promise(f=>setTimeout(f,60));
     }
@@ -199,6 +208,7 @@ function alerta(){di('No pude leer el nombre en esa foto. Prueba con una más ce
 // la pausa solo y al volver se retoma. En otros teléfonos sí se apaga, para no dejarla ocupada.
 const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 document.addEventListener('visibilitychange',async()=>{
+  if(!document.hidden&&(!$('ficha').hidden||Mesa.abierta))despierta(true);
   if(document.hidden){activo=false;if(!IOS)apagar();return}
   const t=flujo&&flujo.getVideoTracks()[0];
   if(t&&t.readyState==='live'){
@@ -211,9 +221,14 @@ document.addEventListener('visibilitychange',async()=>{
 
 // ---------- partida ----------
 (async()=>{
+  if(document.readyState==='loading')await new Promise(r=>document.addEventListener('DOMContentLoaded',r));
   try{await cargar()}catch(e){console.error(e);di('No pude cargar las cartas. Ábrela una vez con internet.');return}
-  Orden.arranca();
-  if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+  Mesa.arma();Orden.arranca();$('bnueva').onclick=()=>location.reload();if(Mesa.viva&&Orden.modo==='jugar')di('Tienes una partida abierta en el contador');
+  if('serviceWorker'in navigator&&location.protocol.startsWith('http')){
+    const S=navigator.serviceWorker,habia=!!S.controller;let R=null,ut=Date.now();S.register('sw.js').then(r=>R=r).catch(()=>{});
+    S.addEventListener('controllerchange',()=>{if(habia)$('nueva').hidden=false});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&R&&Date.now()-ut>36e5){ut=Date.now();R.update().catch(()=>{})}});
+  }
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   setTimeout(()=>actualizar(false).catch(()=>{}),6000);
 })();

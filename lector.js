@@ -24,7 +24,7 @@ const Lector=(()=>{
   // Compara una línea leída (con posible ruido al lado) con todos los nombres.
   function parecido(linea){
     const n=norm(linea);if(n.length<3)return null;
-    const pal=n.split(' ').filter((p,i,a)=>p.length>2||a.length<4||/^(a|al|de|el|en|la|lo|of|o|u|y|un|su|tu|mi|to|in|no|an|x)$/.test(p)),largo=p=>p.length>2?p.length:0,total=pal.reduce((a,p)=>a+largo(p),0),best=new Map();
+    const pal=[...new Set(n.split(' '))].filter((p,i,a)=>p.length>2||a.length<4||/^(a|al|de|el|en|la|lo|of|o|u|y|un|su|tu|mi|to|in|no|an|x)$/.test(p)),largo=p=>p.length>2?p.length:0,total=pal.reduce((a,p)=>a+largo(p),0),best=new Map();
     for(const k of candidatos(n,60)){
       const [m,id]=N[k],w=m.split(' ').length;let s=0;
       for(let t=Math.max(1,w-1);t<=Math.min(pal.length,w+2);t++)for(let i=0;i+t<=pal.length;i++){
@@ -67,32 +67,32 @@ const Lector=(()=>{
   }
   // 1) En la franja busca letras sueltas y con ellas la línea del nombre, aunque esté torcida.
   const L1=document.createElement('canvas'),L2=document.createElement('canvas');
-  function renglones(src,x,y,w,h,inv){
+  function renglones(src,x,y,w,h,inv,sua,tope=2){
     const W=760,H=Math.max(60,Math.round(W*h/w));L1.width=W;L1.height=H;
     const c=L1.getContext('2d',{willReadFrequently:true});c.imageSmoothingQuality='high';c.drawImage(src,x,y,w,h,0,0,W,H);
     const d=c.getImageData(0,0,W,H).data,N=W*H,g=new Uint8Array(N),I=new Float64Array((W+1)*(H+1));
     for(let p=0;p<N;p++)g[p]=(d[p*4]*77+d[p*4+1]*150+d[p*4+2]*29)>>8;
     for(let j=0;j<H;j++){let s=0;for(let i=0;i<W;i++){s+=g[j*W+i];I[(j+1)*(W+1)+i+1]=I[j*(W+1)+i+1]+s}}
-    const R=Math.round(W*.026),M=new Uint8Array(N);
+    const R=Math.round(W*(sua?.045:.026)),M=new Uint8Array(N);
     for(let j=0;j<H;j++){const a=Math.max(0,j-R),b=Math.min(H,j+R);for(let i=0;i<W;i++){const e=Math.max(0,i-R),f=Math.min(W,i+R);
       const m=(I[b*(W+1)+f]-I[a*(W+1)+f]-I[b*(W+1)+e]+I[a*(W+1)+e])/((b-a)*(f-e)),v=g[j*W+i];
-      M[j*W+i]=inv?(v>m*1.1+9?1:0):(v<m*.9-3?1:0)}}
+      M[j*W+i]=inv?(v>m*(sua?1.05:1.1)+(sua?5:9)?1:0):(v<m*(sua?.95:.9)-3?1:0)}}
     const pila=new Int32Array(N),P=[];
     for(let p=0;p<N;p++)if(M[p]===1){let n=0,x0=W,x1=0,y0=H,y1=0,ar=0;pila[n++]=p;M[p]=2;
       while(n){const q=pila[--n],i=q%W,j=(q/W)|0;ar++;if(i<x0)x0=i;if(i>x1)x1=i;if(j<y0)y0=j;if(j>y1)y1=j;
         for(let dj=-1;dj<2;dj++)for(let di=-1;di<2;di++){const a=i+di,b=j+dj;if(a>=0&&b>=0&&a<W&&b<H&&M[b*W+a]===1){M[b*W+a]=2;pila[n++]=b*W+a}}}
-      const cw=x1-x0+1,ch=y1-y0+1;if(ch>=W*.011&&ch<=W*.055&&cw<=W*.24&&cw>=2&&ar>cw*ch*.12&&!(cw>ch*7&&ch<W*.02))P.push({x0,x1,y0,y1,cw,ch,cx:(x0+x1)/2})}
+      const cw=x1-x0+1,ch=y1-y0+1;if(ch>=W*.011&&ch<=W*.055&&cw<=W*(sua?.5:.24)&&cw>=2&&ar>cw*ch*.12&&!(cw>ch*(sua?16:7)&&ch<W*.02))P.push({x0,x1,y0,y1,cw,ch,cx:(x0+x1)/2})}
     const o=[];
     for(const s of P)for(let k=-10;k<=10;k++){const m=k*.011;let v=0,ga=[];
-      for(const q of P){const by=s.y1+(q.cx-s.cx)*m;if(Math.abs(q.y1-by)<W*.0075&&q.ch<s.ch*2.2&&q.ch>s.ch*.45){v+=Math.min(q.cw,q.ch*1.2);ga.push(q)}}
-      if(ga.length>=3)o.push({v:v-Math.abs(k)*.4,m,s,ga})}
+      for(const q of P){const by=s.y1+(q.cx-s.cx)*m;if(Math.abs(q.y1-by)<W*.0075&&q.ch<s.ch*2.2&&q.ch>s.ch*.45){v+=Math.min(q.cw,q.ch*(sua?6:1.2));ga.push(q)}}
+      if(ga.length>=(sua?1:3)&&v>W*.05)o.push({v:v-Math.abs(k)*.4,m,s,ga})}
     o.sort((a,b)=>b.v-a.v);const sal=[];
-    for(const l of o){if(sal.length>1)break;
+    for(const l of o){if(sal.length>=tope)break;
       const yb=l.s.y1+(W*.3-l.s.cx)*l.m;if(sal.some(z=>Math.abs(z.yb-yb)<W*.03))continue;
       let G=l.ga.sort((a,b)=>a.x0-b.x0);const cap=G.map(q=>q.ch).sort((a,b)=>a-b)[Math.floor(G.length*.8)];
       // corta donde hay un hueco grande (ahí empieza el costo de maná)
       let mejor=[],act=[];for(const q of G){if(act.length&&q.x0-act[act.length-1].x1>cap*2.6){if(act.length>mejor.length)mejor=act;act=[]}act.push(q)}if(act.length>mejor.length)mejor=act;
-      if(mejor.length<3)continue;
+      if(mejor.length<(sua?1:3))continue;
       sal.push({yb,cap,m:l.m,e:w/W,x0:mejor[0].x0-cap*.9,x1:Math.max(...mejor.map(q=>q.x1))+cap*.9,by:l.s.y1,bx:l.s.cx})}
     return sal;
   }
@@ -109,21 +109,45 @@ const Lector=(()=>{
     for(let i=0;i<d.length;i+=4){let v=Math.max(0,Math.min(255,(d[i]-a)*k));if(inv)v=255-v;d[i]=d[i+1]=d[i+2]=v}
     c.putImageData(im,0,0);return L2;
   }
-  async function leer(src,x,y,w,h,inv){
+  async function leer(src,x,y,w,h,inv,sua){
     const t=await preparar();let mejor=null;const L=[];
-    for(const r of renglones(src,x,y,w,h,inv)){
+    for(const r of renglones(src,x,y,w,h,inv,sua)){
       const q=await t.recognize(franja(src,x,y,r,inv),{},{text:true,blocks:false});const l=q.data.text.replace(/\n/g,' ').trim();if(l.length<3)continue;L.push(l);
-      const p=parecido(l);if(p&&(!mejor||p.s>mejor.s))mejor=p;if(mejor&&seguro(mejor))break;
+      const p=parecido(l);if(p&&(!mejor||p.s>mejor.s)){mejor=p;p.sitio={x:x+r.x0*r.e,y:y+(r.by+(r.x0-r.bx)*r.m)*r.e,m:r.m,cap:r.cap*r.e}}if(mejor&&seguro(mejor))break;
     }
     return {mejor,texto:L.join(' | ')};
+  }
+  // Edición: lee el código y el número de abajo a la izquierda y los compara con las ediciones que existen de esa carta.
+  const dig=s=>s.replace(/[OoQD]/g,'0').replace(/[Il|!]/g,'1').replace(/[Ss]/g,'5').replace(/[Bb]/g,'8').replace(/[Zz]/g,'2');
+  const letra=s=>s.toUpperCase().replace(/0/g,'O').replace(/1/g,'I').replace(/5/g,'S').replace(/8/g,'B').replace(/2/g,'Z');
+  function calza(txts,E){ // devuelve el índice de la edición, o -1. calza.set queda con las que comparten código.
+    const nums=new Set(),cods=new Set(),fuertes=[];calza.set=[];
+    for(const l of txts){const f=l.match(/^\W*([A-Za-z0-9|!]{3,4})\W+(E\s?N|E\s?[lI1]|ES|SP|S[pP]|EM)\b/);if(f)fuertes.push(letra(f[1]));
+      for(let t of l.split(/[^A-Za-z0-9|!]+/)){if(!t)continue;if(t.length>=3&&t.length<=4&&!/[a-z]/.test(t.replace(/l/g,'I')))cods.add(letra(t));const u=t.replace(/^[MRUCTLSmruct](?=[0-9OoIl|]{3,4}$)/,''),d=dig(u);if(/^\d{1,4}$/.test(d)&&/\d/.test(u))nums.add(String(+d))}}
+    const R=E.map((e,i)=>{const nu=String(e[1]).replace(/\D/g,'');return {i,n:nums.has(String(+nu)),c:cods.has(letra(e[0])),k:letra(e[0]),l:nu.length}});
+    if(!R.some(r=>r.c)&&fuertes.length){const K=[...new Set(R.map(r=>r.k))].filter(k=>fuertes.some(f=>f.length===k.length&&lev(f,k,1)<=1));if(K.length===1)R.forEach(r=>{r.c=r.k===K[0]})}
+    const sc=R.filter(r=>r.c),dos=sc.filter(r=>r.n);if(new Set(sc.map(r=>r.k)).size===1)calza.set=sc.map(r=>r.i);
+    if(dos.length===1)return dos[0].i;if(dos.length)return -1;
+    if(sc.length)return sc.length===1?sc[0].i:-1;
+    return -1;
+  }
+  async function edicion(src,W,H,sitio,ancho,E){
+    if(!E||!E.length)return -1;const t=await preparar(),alto=ancho*88/63;
+    const x0=sitio.x-ancho*.075,yb=sitio.y+alto*.86-(sitio.m*0),x=Math.max(0,x0-ancho*.03),y=Math.min(H-40,Math.max(0,yb-alto*.10)),w=Math.min(W-x,ancho*.56),h=Math.min(H-y,alto*.185);
+    if(w<60||h<30)return -1;const tx=[];
+    for(const [inv,sua] of [[true,false],[false,false],[true,true]]){
+      for(const r of renglones(src,x,y,w,h,inv,sua,5)){const q=await t.recognize(franja(src,x,y,r,inv),{},{text:true,blocks:false});const l=q.data.text.replace(/\n/g,' ').trim();if(l.length>2)tx.push(l)}
+      const k=calza(tx,E);if(k>=0){edicion.leido=tx;return k}
+    }
+    edicion.leido=tx;return -1;
   }
   // Foto completa: prueba varias franjas de arriba hacia abajo.
   async function foto(src,W,H,avisar){
     let mejor=null;
     const zonas=[];for(const f of [[0,.13],[.08,.22],[.18,.32],[.28,.42],[.38,.54],[.5,.66],[.62,.8]])zonas.push(f);
-    for(const inv of [false,true])for(const [a,b] of zonas){
+    for(const [inv,sua] of [[false,false],[true,false],[false,true]])for(const [a,b] of zonas){
       if(avisar)avisar();
-      const r=await leer(src,0,H*a,W,H*(b-a),inv);
+      const r=await leer(src,0,H*a,W,H*(b-a),inv,sua);
       if(r.mejor&&(!mejor||r.mejor.s>mejor.s))mejor=r.mejor;
       if(mejor&&seguro(mejor))return mejor;
     }
@@ -131,5 +155,6 @@ const Lector=(()=>{
   }
   const seguro=p=>p.s>=.9&&p.nombre.length>=5&&p.margen>.02;
   const probable=p=>p.s>=(p.nombre.length<6?.95:.8)&&p.margen>.02;
-  return {norm,agregar,limpiar,buscar,parecido,preparar,leer,foto,seguro,probable,get n(){return N.length}};
+  const exacto=t=>{const n=norm(t);if(!n)return null;for(const [m,id] of N)if(m===n)return id;return null};
+  return {norm,exacto,agregar,limpiar,buscar,parecido,preparar,leer,edicion,calza,foto,seguro,probable,get n(){return N.length}};
 })();

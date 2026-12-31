@@ -88,7 +88,7 @@ const Explica=(()=>{
       .replace(/,? donde X es/g,'. X es').replace(/Activa (esta habilidad|esto) solo como un conjuro\.?/g,'Solo en tu turno, en fase principal.').replace(/\boponentes\b/g,'rivales').replace(/\boponente\b/g,'rival')
       .replace(/un rival que elijas pierde/g,'un rival que elijas pierde');
   }
-  const VERBO=/\b(entren?|muera[ns]?|ataques?|ataquen|bloqueen?|robes?|roben|lances?|juegues?|haga[ns]?|ganes?|ganen|pierda[ns]?|descartes?|sacrifiques?|gire[ns]?|deje[ns]?|ponga[ns]?|vaya[ns]?|sea[ns]?|reciba[ns]?|actives?|busques?|se convierta[ns]?|cree[ns]?|exilies?|explore|cause[ns]?|equipe[ns]?|comienzo|final|regrese[ns]?|transforme|endereces?|enderece[ns]?|elija[ns]?|abandone|quede|resuelva|copies?|tengas?|cicles?|muelas?|muela[ns]?|prolifere[ns]?|vigiles?|adivines?)\b/i;
+  const VERBO=/\b(entren?|muera[ns]?|ataques?|ataquen|bloqueen?|robes?|roben|lances?|juegues?|haga[ns]?|ganes?|ganen|pierda[ns]?|descartes?|sacrifiques?|gire[ns]?|deje[ns]?|ponga[ns]?|vaya[ns]?|sea[ns]?|reciba[ns]?|actives?|busques?|se convierta[ns]?|cree[ns]?|exilies?|explore|cause[ns]?|equipe[ns]?|comienzo|principio|inicio|final|regrese[ns]?|transforme|endereces?|enderece[ns]?|elija[ns]?|abandone|quede|resuelva|copies?|tengas?|cicles?|muelas?|muela[ns]?|prolifere[ns]?|vigiles?|adivines?)\b/i;
   function corta(s,nombres){
     let t=s;nombres.forEach((n,i)=>{t=t.split(n).join('\u0001'+String.fromCharCode(65+i))});
     let i=-1,prof=0,q=false;
@@ -101,7 +101,7 @@ const Explica=(()=>{
   function bloques(cara){
     const [en,es,tipo,,,txt]=cara,B=[];const hechizo=/instantáneo|conjuro|instant|sorcery/i.test(tipo);
     const nom=[es,es&&es.split(',')[0],en,en.split(',')[0]].filter(Boolean).filter(x=>x.includes(',')||x.length>3).sort((a,b)=>b.length-a.length).slice(0,6);
-    for(const l0 of txt.split('\n')){
+    for(const l0 of txt.replace(/([a-záéíóúñ)"”]\.)(?=[A-ZÁÉÍÓÚ][a-záéíóúñ])/g,'$1\n').split('\n')){
       const l=sinRec(l0);if(!l)continue;let m;
       if(m=l.match(/^((?:[IVX]+)(?:, ?[IVX]+)*) ?[—–-] ?(.+)$/)){B.push({t:'cap',tag:'Capítulo '+m[1],ef:simple(m[2])});continue}
       if(m=l.match(/^\[?([+\-−–]?(?:\d+|X))\]?: ?(.+)$/)){B.push({t:'tu',tag:'Lealtad '+m[1].replace(/[−–]/,'-'),ef:simple(m[2]),nota:'Una sola habilidad de lealtad por turno, en tu fase principal.'});continue}
@@ -109,10 +109,11 @@ const Explica=(()=>{
       if(l.length<70&&!/\{T\}:/.test(l)&&l.replace(/\.$/,'').split(/, | y /).every(p=>p.length<34&&K.some(k=>{const x=p.trim().match(k[1]);return x&&x.index===0}))&&!/ (que|cada|una|la) /.test(l)){B.push({t:'hab',tag:'Habilidades',ef:l.replace(/\.$/,'')});continue}
       let pre='',r=l;if((m=l.match(/^([A-ZÁÉÍÓÚÑ][a-záéíóúñ ]{2,28}) [—–-] (.+)$/))){pre=m[1];r=m[2]}
       const q=r.search(/["“]/),c=r.indexOf(': ');
-      if(c>0&&(q<0||c<q)&&/\{|sacrifi|descart|pag|exili|gir|remo?v|quit/i.test(r.slice(0,c))&&c<130){
+      if(c>0&&(q<0||c<q)&&/\{|sacrifi|descart|discard|pag|pay|exil|gir|tap |remo?v|quit/i.test(r.slice(0,c))&&c<130){
         const cos=r.slice(0,c),ef=r.slice(c+2),soloC=/Activa esta habilidad solo como un conjuro|como un conjuro|solo durante tu turno/i.test(ef),mana=/^(Agrega|Agregas|Add)/i.test(ef);
         B.push({t:mana?'mana':'tu',tag:mana?'Da maná':'La activas tú',pre,cos:May(simple(cos)),ef:May(simple(ef)),nota:mana?'':soloC?'':'Cuando quieras, también en turno rival.'});continue}
-      if(/^(Cuando|Siempre que|Al comienzo|Al final|La primera vez|Cada vez|En cuanto)/.test(r)){
+      if(/^(When|Whenever|At the (beginning|end))\b/.test(r)){const k=r.search(/, (?!or |and )/);B.push({t:'sola',tag:'Pasa sola',pre,con:k>0?r.slice(0,k):'',ef:May(k>0?r.slice(k+2):r)});continue}
+      if(/^(Cuando|Siempre que|Al comienzo|Al principio|Al inicio|Al final|La primera vez|Cada vez|En cuanto)/.test(r)){
         const [co,ef]=corta(r,nom);B.push({t:'sola',tag:'Pasa sola',pre,con:co?simple(co):'',ef:May(simple(ef))});continue}
       B.push({t:hechizo?'ya':'fijo',tag:hechizo?'Al jugarla':'Siempre activo',pre,ef:May(simple(r))});
     }
